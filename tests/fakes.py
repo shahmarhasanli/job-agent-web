@@ -4,6 +4,7 @@ import json
 from io import BytesIO
 from types import SimpleNamespace
 
+import httpx
 from docx import Document
 from fpdf import FPDF
 
@@ -67,6 +68,16 @@ def answer(**changes) -> dict:
     } | changes
 
 
+VERDICT = {
+    "summary": "You have done this work before.",
+    "strengths": ["You built assistants with Python"],
+    "gaps": ["Kubernetes"],
+    "concerns": [],
+    "can_apply": "yes",
+    "score": 82,
+}
+
+
 class Claude:
     """Stands in for llm._send. `answers` are dicts to return, or errors to raise, in turn; the last one repeats."""
 
@@ -109,3 +120,63 @@ def pdf(text: str = CV, pages: int = 1) -> bytes:
         if text:
             document.multi_cell(0, 6, text.replace("•", "-").replace("–", "-").replace("·", "|"))
     return bytes(document.output())
+
+
+def greenhouse(*jobs: dict) -> dict:
+    base = {
+        "absolute_url": "https://job-boards.greenhouse.io/acme/jobs/1",
+        "company_name": "Acme",
+        "location": {"name": "Remote, Germany"},
+        "first_published": "2026-12-01T10:00:00-05:00",
+        "content": "&lt;p&gt;Build &amp;amp; run APIs&lt;/p&gt;&lt;ul&gt;&lt;li&gt;C#&lt;/li&gt;&lt;/ul&gt;",
+    }
+    return {"jobs": [{**base, "id": i, "title": f"Job {i}", **job} for i, job in enumerate(jobs, 1)]}
+
+
+LEVER = [
+    {
+        "id": "l-1",
+        "text": "Backend Engineer",
+        "hostedUrl": "https://jobs.lever.co/beta/l-1",
+        "categories": {"location": "Berlin", "allLocations": ["Berlin", "Paris"]},
+        "workplaceType": "on-site",
+        "createdAt": 1789416167876,
+        "descriptionPlain": "About us",
+        "lists": [{"text": "You have", "content": "<li>Python</li>"}],
+        "additionalPlain": "Benefits",
+        "salaryRange": {"min": 50000, "max": 70000, "currency": "EUR", "interval": "per-year-salary"},
+    }
+]
+ASHBY = {
+    "jobs": [
+        {
+            "id": "a-1",
+            "title": "AI Engineer",
+            "jobUrl": "https://jobs.ashbyhq.com/gamma/a-1",
+            "location": "London",
+            "secondaryLocations": [{"location": "Lisbon"}],
+            "workplaceType": "Remote",
+            "isRemote": True,
+            "isListed": True,
+            "publishedAt": "2026-11-05T02:20:02.702+00:00",
+            "descriptionPlain": "Agents",
+            "compensation": {"compensationTierSummary": "£80K - £100K"},
+        },
+        {"id": "a-2", "title": "Secret", "jobUrl": "https://jobs.ashbyhq.com/gamma/a-2", "isListed": False},
+    ]
+}
+
+
+class Boards:
+    """Answers by host name. An int is returned as that HTTP status."""
+
+    def __init__(self) -> None:
+        self.answers: dict[str, object] = {}
+        self.calls: list[str] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.calls.append(request.url.host)
+        answer = self.answers.get(request.url.host, 404)
+        if isinstance(answer, int):
+            return httpx.Response(answer)
+        return httpx.Response(200, json=answer)

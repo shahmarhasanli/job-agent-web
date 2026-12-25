@@ -1,8 +1,8 @@
 # Job agent for the web
 
 A website where people add their CV, see the tech jobs that fit them and why, and get a CV and cover letter
-for each one. Being built in phases; so far it has accounts, private data and
-the guided start: CV, check, search and two questions. Jobs come next.
+for each one. Being built in phases; so far it has accounts, private data, the guided start (CV, check, search
+and two questions) and the matches: open jobs from about 200 tech companies, scored by Claude. Applications come next.
 
 ## Run it
 
@@ -16,7 +16,8 @@ uv run python -m scripts.serve
 npm --prefix web run dev
 ```
 
-Open http://localhost:5174. The sign-in code appears in the API's window.
+Open http://localhost:5174. The sign-in code appears in the API's window. The first start reads every company's
+jobs, which takes some minutes; the pages work meanwhile.
 
 Reading CVs needs Claude: `ant auth login   # or set ANTHROPIC_API_KEY, ant CLI:
 https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart`. Without it the pages offer forms instead.
@@ -27,6 +28,14 @@ read as the same made-up person.
 
 `uv run python -m evals.check --spend 4` reads the made-up CVs in `evals/cvs.py` with the real Claude and reports
 mistakes, time and cost. It costs money and stops before passing the amount given.
+
+## Jobs
+
+`app/features/jobs/companies.csv` lists the companies: the source (`greenhouse`, `ashby` or `lever`), the name of the
+board in its address, and the company's name. Changes take effect when the worker starts. A removed company's jobs
+are closed.
+
+In development the worker runs inside the API. On a server it runs beside it: `uv run python -m app.worker`.
 
 ## Settings
 

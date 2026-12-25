@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Link } from "react-router";
 import type { Step } from "../api";
 import { useI18n, type Text } from "../i18n";
 import { Button } from "../parts";
@@ -48,6 +49,9 @@ export function Done({ state, go }: StepProps) {
         </>,
       )}
       {card("done_answers", "questions", <p>{answered.join(" · ") || t("done_answers_none")}</p>)}
+      <Link className="button main" to="/">
+        {t("done_matches")}
+      </Link>
     </>
   );
 }

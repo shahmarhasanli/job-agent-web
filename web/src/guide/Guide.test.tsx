@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { Fact, GuideState, Search } from "../api";
+import { MemoryRouter } from "react-router";
 import { LanguageProvider, TEXTS } from "../i18n";
 import { Guide } from "./Guide";
 
@@ -36,9 +37,11 @@ beforeEach(() => {
 
 function open() {
   render(
-    <LanguageProvider>
-      <Guide />
-    </LanguageProvider>,
+    <MemoryRouter>
+      <LanguageProvider>
+        <Guide done="profile" />
+      </LanguageProvider>
+    </MemoryRouter>,
   );
   return userEvent.setup();
 }

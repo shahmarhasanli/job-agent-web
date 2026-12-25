@@ -7,7 +7,7 @@ cost. A call that ends without an answer keeps the highest cost, because it may 
 import json
 import logging
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import StrEnum
 from functools import cache
 
@@ -93,6 +93,15 @@ def spent(s: Session, user_id: uuid.UUID | None = None) -> float:
     """USD this month, for one person or for everyone."""
     query = select(func.coalesce(func.sum(LlmUsage.cost_usd), 0.0)).where(LlmUsage.at >= _month())
     return s.scalar(query.where(LlmUsage.user_id == user_id) if user_id else query)
+
+
+def recent(s: Session, user_id: uuid.UUID, purpose: str) -> tuple[int, datetime | None]:
+    """How many paid calls of a kind this person had in the last 24 hours, and when the very first one was."""
+    paid = select(func.count(), func.min(LlmUsage.at)).where(
+        LlmUsage.user_id == user_id, LlmUsage.purpose == purpose, LlmUsage.cost_usd > 0
+    )
+    count = s.execute(paid.where(LlmUsage.at > db.now() - timedelta(days=1))).one()[0]
+    return count, s.execute(paid).one()[1]
 
 
 def _reserve(user_id: uuid.UUID, purpose: str, worst: float) -> uuid.UUID:

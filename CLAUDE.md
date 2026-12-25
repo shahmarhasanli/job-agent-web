@@ -9,7 +9,7 @@ is `../job-agent/`; working code is copied from there, never imported.
 ```powershell
 uv sync --all-groups ; npm --prefix web install
 uv run python -m scripts.database start     # local PostgreSQL on port 5434. No Docker.
-uv run python -m scripts.serve              # API on 8010; starts the database and migrates
+uv run python -m scripts.serve              # API on 8010 with the worker; starts the database and migrates
 npm --prefix web run dev                    # pages on 5174
 uv run python -m scripts.serve --made-up-ai # API that needs no Claude; every CV is the same made-up person
 uv run python -m evals.check --spend 4      # real Claude on made-up CVs. Costs money: ask first.
@@ -28,9 +28,14 @@ In development, sign-in codes appear in the API's log instead of an email.
 - `app/features/<name>/`: one folder per feature. `app/models.py` lists every table; add new models there.
 - `app/features/guide/`: `extract.py` + `parse_file.py` (file to text, in its own process), `cv_reader.py` (text to
   facts, each looked up in the CV), `wishes.py` (typed wishes to settings), `service.py` (which step comes next).
+- `app/features/jobs/`: jobs shared by everyone. `companies.csv` is the approved list, `sources/` has one file per
+  public feed, `service.py` stores what they return and closes jobs that disappear.
+- `app/features/matching/`: `ranking.py` sorts jobs for free, `scoring.py` has Claude judge the best ones,
+  `service.py` holds the queue and the daily limits, `places.py` and `relocation.py` read locations and visa sentences.
+- `app/worker.py`: fetches hourly and scores. `scripts/serve.py` runs it inside the API in development.
 - `evals/`: made-up CVs with what must be found in them. `tests/test_cvs.py` runs them without Claude.
 - `migrations/security.py`: `owned()` or `shared()` must be called for every new table.
-- `web/src/`: `texts/` (en, az), `i18n.tsx`, `api.ts` (calls), `parts.tsx` (shared parts), `guide/`, `pages/`.
+- `web/src/`: `texts/` (en, az), `i18n.tsx`, `api.ts` (calls), `parts.tsx` (shared parts), `guide/`, `matches/`, `pages/`.
 
 ## Rules
 
@@ -42,5 +47,7 @@ In development, sign-in codes appear in the API's log instead of an email.
 - The site never submits an application.
 - Every screen that uses AI must also work without it. Call `llm.ask` with no database session open.
 - An uploaded CV stays in memory only. Never store it.
+- Never show or return an advert's own text beyond the visa sentence: show our summary and link to the advert.
+- Ask before changing which companies are in `companies.csv`. Public feeds only, and slow down when a source says so.
 - Every text in `web/src/texts/` in EN and AZ. The API returns error codes, not sentences.
 - Tests use made-up people and never touch the network.

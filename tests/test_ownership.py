@@ -13,6 +13,8 @@ from app.core.ownership import OwnershipError, bind
 from app.features.account.router import owned_models
 from app.features.auth.models import User
 from app.features.guide.models import Guide
+from app.features.jobs.models import Feed, Job
+from app.features.matching.models import UserJob
 from app.features.profile.models import JobSearch, ProfileFact, SavedAnswer
 
 # One example row for every table with personal data. A new table without one fails the tests.
@@ -21,6 +23,7 @@ EXAMPLES = {
     SavedAnswer: {"key": "salary", "answer": "SECRET"},
     JobSearch: {"settings": {"titles": "SECRET"}},
     Guide: {"suggestion": {"titles": "SECRET"}},
+    UserJob: {"job_id": 1, "summary": "SECRET"},
 }
 every_table = pytest.mark.parametrize("model", list(EXAMPLES), ids=lambda m: m.__tablename__)
 
@@ -32,6 +35,12 @@ def people(browser):
     with db.session() as s:
         ids = dict(s.execute(select(User.email, User.id)).all())
     ana.id, bob.id = ids["ana@example.com"], ids["bob@example.com"]
+    with db.session() as s:
+        s.add(Feed(id=1, source="lever", board="acme", name="Acme"))
+        s.flush()
+        texts = ("url", "title", "company", "location", "workplace", "salary", "description", "relocation")
+        more = ("relocation_quote", "content_hash", "external_id")
+        s.add(Job(id=1, feed_id=1, **dict.fromkeys(texts + more, "")))
     with db.owned_session(ana.id) as s:
         s.add_all(model(**values) for model, values in EXAMPLES.items())
     return ana, bob
@@ -49,7 +58,9 @@ def test_every_personal_table_is_covered(owner_engine):
             ).scalars()
         )
     names = {m.__tablename__ for m in EXAMPLES}
-    assert with_owner - {"sessions", "llm_usage"} == names  # read before anyone signs in, and for the site's total
+    assert (
+        with_owner - {"sessions", "llm_usage", "tasks"} == names
+    )  # these must be read for everyone, and hold no texts
     assert protected == names
 
 

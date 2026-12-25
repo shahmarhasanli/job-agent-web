@@ -36,6 +36,39 @@ export type GuideState = {
 export type FactChange = Pick<Fact, "text" | "organization" | "start" | "end">;
 export type ShortProfile = Record<"name" | "title" | "organization" | "start" | "end" | "location" | "skills", string>;
 
+export type JobCard = {
+  id: number;
+  title: string;
+  company: string;
+  locations: string[];
+  workplace: string;
+  salary: string;
+  url: string;
+  relocation: "help" | "none" | "unstated";
+  relocation_quote: string;
+  posted_at: string | null;
+  mark: "" | "saved" | "hidden";
+};
+export type ScoredJob = JobCard & {
+  score: number;
+  can_apply: "yes" | "no" | "unclear";
+  summary: string;
+  strengths: string[];
+  gaps: string[];
+  concerns: string[];
+  closed: boolean;
+  outdated: boolean;
+};
+export type MatchesState = {
+  jobs: ScoredJob[];
+  working: boolean;
+  waiting: number[];
+  left_today: number;
+  problem: string;
+  has_profile: boolean;
+  first_time: boolean;
+};
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -101,5 +134,11 @@ export const api = {
     (await send("POST", "/guide/wishes", { words, current })).json(),
   saveSearch: (search: Search) => send("PUT", "/guide/search", search),
   saveAnswers: (answers: Partial<Record<AnswerKey, string>>) => send("PUT", "/guide/answers", { answers }),
+  matches: async (): Promise<MatchesState> => (await send("GET", "/matches")).json(),
+  moreJobs: async (page: number): Promise<{ jobs: JobCard[]; total: number }> =>
+    (await send("GET", `/matches/more?page=${page}`)).json(),
+  findMatches: () => send("POST", "/matches/find"),
+  scoreJob: (id: number) => send("POST", `/matches/${id}/score`),
+  markJob: (id: number, mark: JobCard["mark"]) => send("PUT", `/matches/${id}/mark`, { mark }),
   skip: (step: "cv" | "search" | "questions") => send("POST", `/guide/skip/${step}`),
 };

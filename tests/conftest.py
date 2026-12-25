@@ -9,14 +9,17 @@ KEEP = ("JOBWEB_ENVIRONMENT", "JOBWEB_DATABASE_URL", "JOBWEB_OWNER_DATABASE_URL"
 for name in [n for n in os.environ if n.startswith("JOBWEB_") and n not in KEEP]:
     del os.environ[name]
 
+import httpx  # noqa: E402
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import create_engine, text  # noqa: E402
 
 from app.core import db, llm, mail  # noqa: E402
 from app.core.config import get_settings  # noqa: E402
+from app.features.jobs.sources import base  # noqa: E402
+from app.features.matching import ranking  # noqa: E402
 from app.main import app  # noqa: E402
-from tests.fakes import Claude  # noqa: E402
+from tests.fakes import Boards, Claude  # noqa: E402
 
 
 @pytest.fixture(scope="session")
@@ -37,6 +40,7 @@ def clean(owner_engine):
     with owner_engine.begin() as connection:  # for a few rows, DELETE is much faster than TRUNCATE
         for table in reversed(db.Base.metadata.sorted_tables):
             connection.execute(table.delete())
+    ranking.forget()
 
 
 @pytest.fixture(autouse=True)
@@ -45,6 +49,14 @@ def no_network(monkeypatch):
         raise AssertionError("A test tried to reach Claude")
 
     monkeypatch.setattr(llm, "client", refuse)
+
+
+@pytest.fixture(autouse=True)
+def boards(monkeypatch) -> Boards:
+    """Stands in for the network, so no test can reach a real job board."""
+    fake = Boards()
+    monkeypatch.setattr(base, "transport", lambda: httpx.MockTransport(fake))
+    return fake
 
 
 @pytest.fixture

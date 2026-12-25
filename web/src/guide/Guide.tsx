@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { api, errorText, type GuideState, type Step } from "../api";
 import { useI18n, type Text } from "../i18n";
+import { Matches } from "../matches/Matches";
 import { Button, Notice } from "../parts";
 import { CheckStep } from "./CheckStep";
 import { CvStep } from "./CvStep";
@@ -21,7 +22,8 @@ export type StepProps = {
   go: (step: Step | null) => void;
 };
 
-export function Guide() {
+/** The steps that are left. Then `done` says what to show. */
+export function Guide({ done }: { done: "matches" | "profile" }) {
   const { t } = useI18n();
   const [state, setState] = useState<GuideState>();
   const [chosen, setChosen] = useState<Step | null>(null); // a step someone went back to
@@ -70,7 +72,7 @@ export function Guide() {
       {step === "check" && <CheckStep {...props} />}
       {step === "search" && <SearchStep {...props} />}
       {step === "questions" && <QuestionsStep {...props} />}
-      {step === "done" && <Done {...props} />}
+      {step === "done" && (done === "matches" ? <Matches search={state.search} /> : <Done {...props} />)}
       {error && <Notice kind="error">{t(error)}</Notice>}
     </div>
   );

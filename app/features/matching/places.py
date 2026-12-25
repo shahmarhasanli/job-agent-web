@@ -38,14 +38,17 @@ NAMES = {
     "bulgaria, sofia, serbia, belgrade, croatia, zagreb, split, slovenia, ljubljana, bosnia, sarajevo, montenegro, "
     "north macedonia, macedonia, skopje, albania, tirana, kosovo, pristina, moldova, chisinau, ukraine, kyiv, kiev, "
     "lviv, estonia, tallinn, latvia, riga, lithuania, vilnius, kaunas, sweden, stockholm, gothenburg, malmo, norway, "
-    "oslo, denmark, copenhagen, aarhus, finland, helsinki, iceland, reykjavik",
+    "oslo, denmark, copenhagen, aarhus, finland, helsinki, iceland, reykjavik, "
+    "lisboa, koln, hannover, nurnberg, dortmund, essen, bochum, bremen, ulm, dresden, erfurt, bonn, offenbach, "
+    "bordeaux, nantes, maastricht, ostrava, cardiff, oxford, kharkiv, karkiv, benelux, nordics, dach, gb, "
+    "(uk), (fr), (de), (it), (es), (nl), (ie), (pl)",
     MIDDLE_EAST: "middle east, uae, united arab emirates, dubai, abu dhabi, saudi arabia, ksa, riyadh, jeddah, qatar, "
     "doha, kuwait, bahrain, oman, muscat, jordan, amman, lebanon, beirut, israel, tel aviv, herzliya, haifa, "
-    "egypt, cairo",
+    "egypt, cairo, tlv",
     SOUTHEAST_ASIA: "southeast asia, south east asia, thailand, bangkok, chiang mai, phuket, singapore, malaysia, "
-    "kuala lumpur, penang, indonesia, jakarta, bali, vietnam, hanoi, ho chi minh, philippines, manila, makati, cebu",
+    "kuala lumpur, penang, cambodia, phnom penh, indonesia, jakarta, bali, vietnam, hanoi, ho chi minh, philippines, manila, makati, cebu",
     EAST_ASIA: "east asia, japan, tokyo, osaka, yokohama, kyoto, korea, seoul, china, beijing, shanghai, shenzhen, "
-    "guangzhou, foshan, ningbo, hong kong, taiwan, taipei, taoyuan",
+    "guangzhou, chengdu, xi'an, foshan, ningbo, hong kong, taiwan, taipei, taoyuan",
     SOUTH_ASIA: "south asia, india, bangalore, bengaluru, mumbai, delhi, gurgaon, gurugram, noida, hyderabad, "
     "chennai, pune, jaipur, kolkata, ahmedabad, pakistan, lahore, karachi, islamabad, bangladesh, dhaka, sri lanka, "
     "colombo, nepal",
@@ -57,12 +60,14 @@ NAMES = {
     "connecticut, delaware, florida, hawaii, idaho, illinois, indiana, iowa, kansas, kentucky, louisiana, maine, "
     "maryland, massachusetts, michigan, minnesota, mississippi, missouri, montana, nebraska, nevada, new hampshire, "
     "new jersey, new mexico, north carolina, north dakota, ohio, oklahoma, oregon, pennsylvania, rhode island, "
-    "south carolina, south dakota, tennessee, texas, utah, vermont, virginia, west virginia, wisconsin, wyoming",
-    LATIN_AMERICA: "latin america, latam, south america, central america, americas, amer, mexico, mexico city, brazil, "
+    "south carolina, south dakota, tennessee, texas, utah, vermont, virginia, west virginia, wisconsin, wyoming, namer, "
+    "palo alto, mountain view, menlo park, sunnyvale, san mateo, santa clara, silicon valley, portland, raleigh, "
+    "charlotte, minneapolis, indianapolis, columbus, st. louis, boulder, ann arbor, scottsdale, memphis",
+    LATIN_AMERICA: "latin america, latam, south america, central america, americas, amer, mexico, mexico city, brazil, brasil, "
     "sao paulo, rio de janeiro, sao jose dos campos, argentina, buenos aires, mar del plata, chile, santiago, "
-    "colombia, bogota, medellin, peru, lima, uruguay, montevideo, costa rica, guatemala, panama, ecuador",
+    "campinas, belo horizonte, curitiba, monterrey, colombia, bogota, medellin, peru, lima, uruguay, montevideo, costa rica, guatemala, panama, ecuador",
     AFRICA: "africa, south africa, cape town, johannesburg, morocco, casablanca, nigeria, lagos, kenya, nairobi, "
-    "ghana, accra, tunisia, tunis, egypt, cairo",
+    "ghana, accra, ivory coast, abidjan, tunisia, tunis, egypt, cairo",
     OCEANIA: "oceania, australia, sydney, melbourne, brisbane, perth, new zealand, auckland, wellington",
 }
 WIDE = {

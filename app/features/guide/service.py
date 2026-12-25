@@ -18,7 +18,7 @@ READING_LIMIT = timedelta(minutes=6)  # longer than a call may take, so the serv
 
 
 def get_guide(s: Session, user_id: uuid.UUID) -> Guide:
-    start = {"user_id": user_id, "problem": "", "unclear": [], "suggestion": {}, "skipped": []}
+    start = {"user_id": user_id, "problem": "", "match_problem": "", "unclear": [], "suggestion": {}, "skipped": []}
     s.execute(insert(Guide).values(**start).on_conflict_do_nothing(index_elements=["user_id"]))
     return s.scalars(select(Guide)).one()
 
@@ -41,12 +41,18 @@ def _step(guide: Guide, facts: list[ProfileFact], search: JobSearch | None, unan
     return "done"
 
 
+def current_search(s: Session, guide: Guide) -> Search:
+    """What the person saved, or until then what was suggested from their CV."""
+    saved = s.scalars(select(JobSearch)).first()
+    return Search.model_validate(saved.settings if saved else guide.suggestion)
+
+
 def state(s: Session, user_id: uuid.UUID) -> State:
     guide = get_guide(s, user_id)
     facts = s.scalars(select(ProfileFact).order_by(ProfileFact.position)).all()
     saved = s.scalars(select(JobSearch)).first()
     answers = {a.key: a.answer for a in s.scalars(select(SavedAnswer)) if a.key in QUESTIONS}
-    search = Search.model_validate(saved.settings if saved else guide.suggestion)
+    search = current_search(s, guide)
     if search.salary:
         answers.setdefault("salary", search.salary)
     unanswered = [q for q in QUESTIONS if q not in answers]

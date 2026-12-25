@@ -11,6 +11,7 @@ from app.features.account.router import router as account
 from app.features.auth.google import router as google
 from app.features.auth.router import router as auth
 from app.features.guide.router import router as guide
+from app.features.matching.router import router as matching
 from app.features.profile.router import router as profile
 
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
@@ -32,7 +33,7 @@ app = FastAPI(
     redoc_url=None,
     openapi_url=None if get_settings().production else "/api/openapi.json",
 )
-for router in (auth, google, account, guide, profile):
+for router in (auth, google, account, guide, profile, matching):
     app.include_router(router)
 
 

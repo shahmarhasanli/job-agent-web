@@ -16,6 +16,7 @@ class Guide(Owned, Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     reading_since: Mapped[datetime | None]  # None: no CV is being read
     problem: Mapped[str] = mapped_column(String(20), default="")  # why the last CV couldn't be read
+    match_problem: Mapped[str] = mapped_column(String(20), default="")  # why the last scoring stopped
     unclear: Mapped[list[dict]] = mapped_column(JSON, default=list)  # schemas.Unclear
     suggestion: Mapped[dict] = mapped_column(JSON, default=dict)  # schemas.Search
     skipped: Mapped[list[str]] = mapped_column(JSON, default=list)  # steps

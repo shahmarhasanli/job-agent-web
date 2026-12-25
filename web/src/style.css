@@ -134,7 +134,7 @@ progress::-moz-progress-bar { background: var(--green); }
 .field label { margin: 0; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 .working { display: flex; align-items: center; gap: 1rem; font-size: 1.1875rem; }
-.spinner { width: 1.75rem; height: 1.75rem; border: 3px solid var(--line); border-top-color: var(--green); border-radius: 50%; animation: spin 1s linear infinite; }
+.spinner { flex: none; width: 1.75rem; height: 1.75rem; border: 3px solid var(--line); border-top-color: var(--green); border-radius: 50%; animation: spin 1s linear infinite; }
 @keyframes spin { to { rotate: 1turn; } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 4s; } }
 
@@ -170,3 +170,22 @@ legend { padding: 0; margin-bottom: 0.375rem; font-weight: 600; }
 .tag button:hover { color: var(--red); }
 .add { display: flex; gap: 0.5rem; }
 .add .button { flex: none; }
+
+/* Matches */
+.matches { display: grid; gap: 1.25rem; width: 100%; }
+.job { display: grid; gap: 0.875rem; padding: 1.25rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--card); overflow-wrap: anywhere; }
+.job-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+.company { font-weight: 600; }
+.visa { color: var(--soft); }
+.score { display: grid; justify-items: center; flex: none; width: 6.25rem; padding: 0.5rem 0.25rem; border-radius: 0.75rem; text-align: center; line-height: 1.2; background: var(--paper); color: var(--soft); }
+.score strong { font-size: 1.75rem; font-variant-numeric: tabular-nums; }
+.score.level_great { background: var(--green); color: #fff; }
+.score.level_good { background: var(--green-pale); color: var(--green-dark); }
+.why { display: grid; gap: 0.875rem; padding: 0.5rem 0; }
+.why ul { padding-left: 1.25rem; }
+.job details > div { border-top: 0; }
+blockquote { margin: 0; padding-left: 0.875rem; border-left: 3px solid var(--line); color: var(--soft); }
+.page .guide .more { display: grid; justify-content: stretch; justify-items: start; gap: 1rem; padding: 1.5rem 0 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; }
+.job-line { display: grid; gap: 0.5rem; width: 100%; padding-top: 1rem; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.job-line .button.link:first-child { padding-left: 0; }
+.button[aria-pressed="true"] { border-color: var(--green); color: var(--green-dark); background: var(--green-pale); }

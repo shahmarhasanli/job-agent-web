@@ -61,12 +61,14 @@ export function App() {
           <NavLink to="/" end>
             {t("nav_home")}
           </NavLink>
+          <NavLink to="/profile">{t("nav_profile")}</NavLink>
           <NavLink to="/account">{t("nav_account")}</NavLink>
         </nav>
       </header>
       <main className="page">
         <Routes>
-          <Route path="/" element={<Guide />} />
+          <Route path="/" element={<Guide key="home" done="matches" />} />
+          <Route path="/profile" element={<Guide key="profile" done="profile" />} />
           <Route path="/account" element={<AccountPage account={account} onSignedOut={signedOut} />} />
           <Route
             path="*"
