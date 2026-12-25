@@ -8,21 +8,12 @@
 - [ ] Who runs the site: legal name, address and contact email. They appear on the privacy and terms pages.
 - [ ] Hosting price approved
 - [ ] A lawyer reviewed the texts in `web/src/legal/`, in English and Azerbaijani. Then set `JOBWEB_LEGAL_REVIEWED_ON`.
-      Without that date the site doesn't start in production. Questions for the lawyer are below.
+      Without that date the site doesn't start in production. `for-the-lawyer.md` has what to review and to ask.
+- [ ] Contracts about personal data with Simaizeer, Microsoft, Cloudflare and Twilio (same document)
+- [ ] Where the site's ShahAgent workspace keeps its data. Today new workspaces share a database in the United Arab
+      Emirates. A database in the EU for this workspace would be simpler to explain; then change the privacy page.
 - [ ] Greenhouse and Ashby answered whether the site may use their public feeds
 - [ ] How to keep out countries that OpenAI doesn't support (terms only, or also a block by country)
-
-## Questions for the lawyer
-
-1. Does showing match scores only to the job seeker stay outside the EU AI Act's high-risk group (Annex III, 4(a))?
-   The Commission's draft guidelines of May 2026 suggest so. Sharing scores with employers or agencies would change that.
-2. What does Article 50 (telling people about AI, marking AI-made text) require for the CVs and letters?
-3. Which law and which data protection authority apply to the operator? Is an EU representative (GDPR Article 27) needed?
-4. Is a data protection impact assessment needed? Is a data processing agreement with Simaizeer in place, and does it
-   cover passing CVs to OpenAI in the USA?
-5. CVs can contain health, religion or union membership. Is asking people to leave it out enough?
-6. Are two years for unused accounts and 14 days for backups acceptable?
-7. Do the terms work for consumers in the countries we aim at?
 
 ## Server
 
