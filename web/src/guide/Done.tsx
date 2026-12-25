@@ -4,8 +4,10 @@ import type { Step } from "../api";
 import { useI18n, type Text } from "../i18n";
 import { Button } from "../parts";
 import { Title, type StepProps } from "./Guide";
+import { StoredCv } from "./StoredCv";
 
-export function Done({ state, go }: StepProps) {
+export function Done(props: StepProps) {
+  const { state, go } = props;
   const { t } = useI18n();
   const { facts, search, answers } = state;
   const name = facts.find((f) => f.label === "name")?.text;
@@ -40,6 +42,7 @@ export function Done({ state, go }: StepProps) {
           <p>{t("done_profile_none")}</p>
         ),
       )}
+      <StoredCv {...props} />
       {card(
         "done_search",
         "search",

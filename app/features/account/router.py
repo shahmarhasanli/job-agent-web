@@ -1,22 +1,26 @@
 """The person's account: language, all their data as a file, and deleting everything."""
 
+import io
+import json
+import zipfile
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Response
 from fastapi.encoders import jsonable_encoder
-from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import delete, inspect, select, update
 
 from app import models
-from app.core import db
+from app.core import db, files
 from app.core.crypto import keyed_hash
+from app.core.errors import AppError
 from app.core.llm import LlmUsage
 from app.core.ownership import Owned
 from app.core.ratelimit import enforce
 from app.features.auth import service
 from app.features.auth.models import LoginCode, User
 from app.features.auth.router import Language
+from app.features.guide import cv_file
 
 router = APIRouter(prefix="/api/account", tags=["account"])
 
@@ -54,8 +58,13 @@ def change_account(body: AccountChange, user: User = Depends(service.current_use
 
 
 @router.get("/data")
-def download_data(user: User = Depends(service.current_user)) -> JSONResponse:
+def download_data(user: User = Depends(service.current_user)) -> Response:
+    """Everything as one zip: my-data.json and the CV file."""
     enforce("download", str(user.id), 10, timedelta(hours=1))
+    try:
+        cv = cv_file.load(user.id)
+    except files.Unavailable:
+        raise AppError(503, "storage_unavailable") from None  # better than a copy with a gap nobody notices
     data = {
         "account": {
             "email": user.email,
@@ -70,13 +79,21 @@ def download_data(user: User = Depends(service.current_user)) -> JSONResponse:
             data[model.__tablename__] = [_row(row) for row in s.scalars(select(model))]
         usage = select(LlmUsage).where(LlmUsage.user_id == user.id).order_by(LlmUsage.at)
         data["ai_usage"] = [_row(row) for row in s.scalars(usage)]
-    return JSONResponse(jsonable_encoder(data), headers={"Content-Disposition": 'attachment; filename="my-data.json"'})
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("my-data.json", json.dumps(jsonable_encoder(data), ensure_ascii=False, indent=2))
+        if cv:
+            kind, content = cv
+            z.writestr(f"cv.{kind}", content)
+    headers = {"Content-Disposition": 'attachment; filename="my-data.zip"'}
+    return Response(out.getvalue(), media_type="application/zip", headers=headers)
 
 
 @router.delete("", status_code=204)
-def delete_account(response: Response, user: User = Depends(service.current_user)) -> None:
+def delete_account(response: Response, tasks: BackgroundTasks, user: User = Depends(service.current_user)) -> None:
     """Deletes the account and, through the foreign keys, everything that belongs to it. It can't be undone."""
     with db.session() as s:
         s.execute(delete(LoginCode).where(LoginCode.email_hash == keyed_hash("email", user.email)))
         s.execute(delete(User).where(User.id == user.id))
     service.clear_cookie(response)
+    tasks.add_task(files.delete_due)  # the CV file; if that fails, the worker tries again

@@ -8,8 +8,8 @@ from sqlalchemy.orm import Session
 from app.core import alerts, db, llm
 from app.features.guide import cv_reader
 from app.features.guide.extract import CvText
-from app.features.guide.models import Guide
-from app.features.guide.schemas import QUESTIONS, Fact, Search, State, Step
+from app.features.guide.models import CvFile, Guide
+from app.features.guide.schemas import QUESTIONS, Fact, Search, State, Step, StoredCv
 from app.features.profile.models import FactStatus, JobSearch, ProfileFact, SavedAnswer
 
 READING_LIMIT = timedelta(minutes=6)  # longer than a call may take, so the server must have been restarted
@@ -54,6 +54,7 @@ def state(s: Session, user_id: uuid.UUID) -> State:
     if search.salary:
         answers.setdefault("salary", search.salary)
     unanswered = [q for q in QUESTIONS if q not in answers]
+    file = s.scalars(select(CvFile)).first()
     ids = {str(f.id) for f in facts}
     stopped = guide.reading_since is not None and not reading(guide)
     return State(
@@ -71,6 +72,7 @@ def state(s: Session, user_id: uuid.UUID) -> State:
         search=search,
         questions=unanswered,
         answers=answers,
+        cv_file=StoredCv(kind=file.kind, saved_at=file.saved_at) if file else None,
     )
 
 
@@ -94,7 +96,7 @@ def replace_facts(s: Session, facts: list[ProfileFact]) -> None:
 
 
 def read_cv(user_id: uuid.UUID, cv: CvText, data: bytes, language: str) -> None:
-    """Runs after the upload was answered. The CV exists only in memory and is gone when this ends."""
+    """Runs after the upload was answered. The CV is only in memory here."""
     problem, result = "", None
     try:
         result = cv_reader.read(user_id, cv, data, language)

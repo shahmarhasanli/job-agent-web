@@ -27,6 +27,11 @@ class Settings(BaseSettings):
     smtp_user: str = ""
     smtp_password: SecretStr = SecretStr("")
     email_from: str = ""
+    # Uploaded CVs, in a private Cloudflare R2 bucket with the EU jurisdiction. Without these, production keeps no files.
+    r2_account_id: str = ""
+    r2_bucket: str = ""
+    r2_access_key_id: str = ""
+    r2_secret_access_key: SecretStr = SecretStr("")
     model: str = "claude-opus-5-6"  # must have a price in llm.PRICES
     ai_monthly_usd: float = 100.0  # for the whole site; nothing can go over it
     ai_person_monthly_usd: float = 3.0
@@ -42,6 +47,15 @@ class Settings(BaseSettings):
     @property
     def production(self) -> bool:
         return self.environment == "production"
+
+    @property
+    def _r2_values(self) -> list[bool]:
+        secret = self.r2_secret_access_key.get_secret_value()
+        return [bool(v) for v in (self.r2_account_id, self.r2_bucket, self.r2_access_key_id, secret)]
+
+    @property
+    def r2(self) -> bool:
+        return all(self._r2_values)
 
     @property
     def google(self) -> bool:
@@ -61,6 +75,7 @@ class Settings(BaseSettings):
                 "JOBWEB_OPERATOR_ADDRESS": not self.operator_address,
                 "JOBWEB_CONTACT_EMAIL": not self.contact_email,
                 "JOBWEB_LEGAL_REVIEWED_ON": self.legal_reviewed_on is None,
+                "all JOBWEB_R2_* settings or none": any(self._r2_values) and not self.r2,
                 "JOBWEB_DATABASE_URL": "database_url" not in self.model_fields_set,
             }
             if any(missing.values()):

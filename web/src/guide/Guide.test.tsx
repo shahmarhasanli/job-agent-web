@@ -26,7 +26,7 @@ const FACTS = [
 beforeEach(() => {
   calls.length = 0;
   answers = {};
-  state = { step: "cv", problem: "", facts: [], unclear: [], search: SEARCH, questions: [], answers: {} };
+  state = { step: "cv", problem: "", facts: [], unclear: [], search: SEARCH, questions: [], answers: {}, cv_file: null };
   vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
     const key = `${init.method ?? "GET"} ${url.replace("/api", "")}`;
     if (key === "GET /guide") return new Response(JSON.stringify(state));
@@ -51,10 +51,12 @@ function after(call: string, change: Partial<GuideState>) {
   answers[call] = () => ((state = { ...state, ...change }), new Response(null, { status: 204 }));
 }
 
+const uploaded = (kept: boolean) => new Response(JSON.stringify({ kept }), { status: 202 });
+
 test("a chosen file is sent, read and then shown", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   try {
-    after("POST /guide/cv", { step: "reading" });
+    answers["POST /guide/cv"] = () => ((state = { ...state, step: "reading" }), uploaded(true));
     open();
     const file = new File(["%PDF-"], "cv.pdf");
     screen.queryByText(en.cv_privacy);
@@ -64,9 +66,69 @@ test("a chosen file is sent, read and then shown", async () => {
     state = { ...state, step: "check", facts: FACTS };
     await vi.advanceTimersByTimeAsync(2100);
     await screen.findByRole("heading", { name: en.check_title });
+    expect(screen.queryByText(en.file_not_kept)).toBeNull();
   } finally {
     vi.useRealTimers();
   }
+});
+
+test("someone whose file couldn't be kept is told so", async () => {
+  answers["POST /guide/cv"] = () => ((state = { ...state, step: "check", facts: FACTS }), uploaded(false));
+  open();
+  const file = new File(["%PDF-"], "cv.pdf");
+  fireEvent.change(await screen.findByLabelText(en.cv_choose), { target: { files: [file] } });
+  await screen.findByRole("heading", { name: en.check_title });
+  screen.getByText(en.file_not_kept);
+});
+
+const STORED = { kind: "pdf", saved_at: "2026-12-20T10:00:00Z" };
+
+test("the stored file can be downloaded, and trouble is explained", async () => {
+  state = { ...state, step: "done", facts: FACTS, cv_file: STORED };
+  const names: string[] = [];
+  vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: () => {} }));
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+    names.push(this.download);
+  });
+  answers["GET /guide/cv"] = () => new Response("%PDF-");
+  const user = open();
+  await user.click(await screen.findByRole("button", { name: en.file_download }));
+  await waitFor(() => expect(names).toEqual(["cv.pdf"]));
+  click.mockRestore();
+  answers["GET /guide/cv"] = () => problem(503, "storage_unavailable");
+  await user.click(button(en.file_download));
+  expect((await screen.findByRole("alert")).textContent).toBe(en.error_storage_unavailable);
+});
+
+test("reading the file again asks first when it replaces a profile", async () => {
+  state = { ...state, step: "done", facts: FACTS, cv_file: STORED };
+  after("POST /guide/cv/read", { step: "reading" });
+  const user = open();
+  await user.click(await screen.findByRole("button", { name: en.file_read }));
+  screen.getByText(en.file_read_text);
+  expect(calls).toEqual([]);
+  await user.click(button(en.file_read_yes));
+  await screen.findByRole("heading", { name: en.reading_title });
+});
+
+test("a file that couldn't be read is still there to try again", async () => {
+  state = { ...state, problem: "failed", cv_file: STORED };
+  after("POST /guide/cv/read", { step: "reading", problem: "" });
+  const user = open();
+  await user.click(await screen.findByRole("button", { name: en.file_read }));
+  await screen.findByRole("heading", { name: en.reading_title });
+});
+
+test("the file is deleted only after a yes, and then a new one can be added", async () => {
+  state = { ...state, step: "done", facts: FACTS, cv_file: STORED };
+  after("DELETE /guide/cv", { cv_file: null });
+  const user = open();
+  await user.click(await screen.findByRole("button", { name: en.file_delete }));
+  expect(calls).toEqual([]);
+  await user.click(button(en.file_delete_yes));
+  await screen.findByText(en.file_none);
+  await user.click(button(en.file_add));
+  await screen.findByRole("heading", { name: en.cv_title });
 });
 
 test("what happens to a CV is said before it is sent", async () => {

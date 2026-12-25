@@ -10,6 +10,7 @@ web/dist/
 *.tsbuildinfo
 .claude/settings.local.json
 .postgres/
+.files/
 
 # database copies
 *.dump

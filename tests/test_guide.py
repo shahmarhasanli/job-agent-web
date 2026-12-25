@@ -311,7 +311,7 @@ def test_searches_are_limited_in_size():
 
 def test_the_download_has_the_guide_and_the_ai_cost(ana, claude):
     ana.post("/api/guide/text", json={"text": fakes.CV})
-    data = ana.get("/api/account/data").json()
+    data = fakes.my_data(ana)
     assert "Nordlys AS" in json.dumps(data["profile_facts"]) and data["guides"][0]["suggestion"]["titles"]
     assert data["ai_usage"][0]["purpose"] == "read_cv" and data["ai_usage"][0]["cost_usd"] > 0
 

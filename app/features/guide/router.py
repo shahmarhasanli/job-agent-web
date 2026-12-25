@@ -4,17 +4,17 @@ import uuid
 from datetime import timedelta
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, BackgroundTasks, Depends, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, Response, UploadFile
 from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 
-from app.core import db, llm
+from app.core import db, files, llm
 from app.core.errors import AppError
 from app.core.ratelimit import enforce
 from app.features.auth.models import User
 from app.features.auth.service import current_user
-from app.features.guide import extract, service, wishes
+from app.features.guide import cv_file, extract, service, wishes
 from app.features.guide.cv_reader import suggest
 from app.features.guide.schemas import AnswerKey, Search, State
 from app.features.profile.models import FactKind, FactStatus, JobSearch, ProfileFact, SavedAnswer
@@ -56,22 +56,66 @@ def get_state(user: User = Depends(current_user)) -> State:
         return service.state(s, user.id)
 
 
-def _read(cv: extract.CvText, data: bytes, user: User, tasks: BackgroundTasks) -> None:
+class Uploaded(BaseModel):
+    kept: bool  # the CV is read in any case
+
+
+def _claim(user: User) -> None:
     enforce("read-cv", str(user.id), 10, DAY)
     if not service.claim_reading(user.id):
         raise AppError(409, "already_reading")
-    tasks.add_task(service.read_cv, user.id, cv, data, user.language)
+
+
+def _stored(user: User) -> tuple[str, bytes]:
+    try:
+        found = cv_file.load(user.id)
+    except files.Unavailable:
+        raise AppError(503, "storage_unavailable") from None
+    if found is None:
+        raise AppError(404, "not_found")
+    return found
 
 
 @router.post("/cv", status_code=202)
-def upload_cv(file: UploadFile, tasks: BackgroundTasks, user: User = Depends(current_user)) -> None:
+def upload_cv(file: UploadFile, tasks: BackgroundTasks, user: User = Depends(current_user)) -> Uploaded:
     enforce("upload", str(user.id), 30, DAY)
     try:
         data = file.file.read(extract.MAX_FILE + 1)
         cv = extract.read_file(data)
     except extract.Unreadable as e:
         raise AppError(400, e.code) from None
-    _read(cv, data, user, tasks)
+    _claim(user)
+    tasks.add_task(service.read_cv, user.id, cv, data, user.language)
+    kept = cv_file.save(user.id, data, cv.kind)
+    tasks.add_task(files.delete_due)  # the file this one replaced
+    return Uploaded(kept=kept)
+
+
+@router.get("/cv")
+def download_cv(user: User = Depends(current_user)) -> Response:
+    enforce("download-cv", str(user.id), 30, timedelta(hours=1))
+    kind, data = _stored(user)
+    headers = {"Content-Disposition": f'attachment; filename="cv.{kind}"'}
+    return Response(data, media_type=cv_file.TYPES[kind], headers=headers)
+
+
+@router.delete("/cv", status_code=204)
+def delete_cv(tasks: BackgroundTasks, user: User = Depends(current_user)) -> None:
+    """Only the file. What was read from it stays."""
+    cv_file.remove(user.id)
+    tasks.add_task(files.delete_due)
+
+
+@router.post("/cv/read", status_code=202)
+def read_cv_again(tasks: BackgroundTasks, user: User = Depends(current_user)) -> None:
+    enforce("upload", str(user.id), 30, DAY)
+    _, data = _stored(user)
+    try:
+        cv = extract.read_file(data)
+    except extract.Unreadable as e:
+        raise AppError(400, e.code) from None
+    _claim(user)
+    tasks.add_task(service.read_cv, user.id, cv, data, user.language)
 
 
 @router.post("/text", status_code=202)
@@ -81,7 +125,8 @@ def paste_cv(body: CvWords, tasks: BackgroundTasks, user: User = Depends(current
         cv = extract.read_text(body.text)
     except extract.Unreadable as e:
         raise AppError(400, e.code) from None
-    _read(cv, b"", user, tasks)
+    _claim(user)
+    tasks.add_task(service.read_cv, user.id, cv, b"", user.language)
 
 
 @router.post("/short", status_code=204)

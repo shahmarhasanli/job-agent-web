@@ -26,11 +26,12 @@ In development, sign-in codes appear in the API's log instead of an email.
 
 - `app/core/`: `ownership.py` (keeps people's data apart), `db.py`, `ratelimit.py`, `mail.py`, `config.py`,
   `llm.py` (the only place that calls Claude; holds the cost limits), `queue.py` (slow work for the worker; a feature
-  registers a handler for its kind).
+  registers a handler for its kind), `files.py` (uploaded files in Cloudflare R2; the folder `.files` in development).
   `alerts.py` (errors by email, without personal data), `pages.py` (serves `web/dist`), `worker_life.py`.
 - `app/features/<name>/`: one folder per feature. `app/models.py` lists every table; add new models there.
 - `app/features/guide/`: `extract.py` + `parse_file.py` (file to text, in its own process), `cv_reader.py` (text to
-  facts, each looked up in the CV), `wishes.py` (typed wishes to settings), `service.py` (which step comes next).
+  facts, each looked up in the CV), `wishes.py` (typed wishes to settings), `cv_file.py` (the stored CV),
+  `service.py` (which step comes next).
 - `app/features/jobs/`: jobs shared by everyone. `companies.csv` is the approved list, `sources/` has one file per
   public feed, `service.py` stores what they return and closes jobs that disappear.
 - `app/features/matching/`: `ranking.py` sorts jobs for free, `scoring.py` has Claude judge the best ones,
@@ -63,7 +64,10 @@ In development, sign-in codes appear in the API's log instead of an email.
   questions on a form are never sent to Claude, answered or stored.
 - Generated files are never stored. Name, email and phone are never sent to Claude after the CV is read.
 - Every screen that uses AI must also work without it. Call `llm.ask` with no database session open.
-- An uploaded CV stays in memory only. Never store it.
+- An uploaded CV is stored only through `cv_file.py`, one for each person, under a random name. Pasted text is never
+  stored. Downloads go through the API after an ownership check, never through a public or signed link.
+- A stored file is deleted by deleting its row: a trigger puts it into `file_deletions`, and `files.delete_due` tries
+  until it is gone. A new table that owns files needs the same trigger.
 - Never show or return an advert's own text beyond the visa sentence: show our summary and link to the advert.
 - Ask before changing which companies are in `companies.csv`. Public feeds only, and slow down when a source says so.
 - Every text in `web/src/texts/` in EN and AZ. The API returns error codes, not sentences.

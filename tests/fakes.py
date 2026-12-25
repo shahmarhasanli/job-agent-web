@@ -1,12 +1,15 @@
 """A made-up CV and a Claude that answers from a script."""
 
 import json
+import zipfile
 from io import BytesIO
 from types import SimpleNamespace
 
 import httpx
 from docx import Document
 from fpdf import FPDF
+
+from app.core import files
 
 CV = """Lina Berg
 AI Engineer
@@ -103,6 +106,36 @@ class Claude:
                 cache_creation_input_tokens=0,
             ),
         )
+
+
+class Bucket:
+    """Stands in for the file storage. `down` makes it unreachable."""
+
+    def __init__(self) -> None:
+        self.files: dict[str, bytes] = {}
+        self.down = False
+
+    def _reach(self) -> None:
+        if self.down:
+            raise files.Unavailable
+
+    def put(self, name: str, data: bytes) -> None:
+        self._reach()
+        self.files[name] = data
+
+    def get(self, name: str) -> bytes | None:
+        self._reach()
+        return self.files.get(name)
+
+    def delete(self, name: str) -> None:
+        self._reach()
+        self.files.pop(name, None)
+
+
+def my_data(client) -> dict:
+    """The JSON file inside someone's "Download my data"."""
+    with zipfile.ZipFile(BytesIO(client.get("/api/account/data").content)) as z:
+        return json.loads(z.read("my-data.json"))
 
 
 def docx(text: str = CV) -> bytes:
