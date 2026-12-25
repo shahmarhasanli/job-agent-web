@@ -5,16 +5,18 @@ HOST = "127.0.0.1:5434/jobweb_test"
 os.environ["JOBWEB_ENVIRONMENT"] = "development"
 os.environ["JOBWEB_DATABASE_URL"] = f"postgresql+psycopg://jobweb_app:jobweb_app@{HOST}"
 os.environ["JOBWEB_OWNER_DATABASE_URL"] = f"postgresql+psycopg://jobweb_owner:jobweb_owner@{HOST}"
-for name in ("JOBWEB_SMTP_HOST", "JOBWEB_GOOGLE_CLIENT_ID", "JOBWEB_GOOGLE_CLIENT_SECRET", "JOBWEB_PUBLIC_URL"):
-    os.environ.pop(name, None)
+KEEP = ("JOBWEB_ENVIRONMENT", "JOBWEB_DATABASE_URL", "JOBWEB_OWNER_DATABASE_URL")
+for name in [n for n in os.environ if n.startswith("JOBWEB_") and n not in KEEP]:
+    del os.environ[name]
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import create_engine, text  # noqa: E402
 
-from app.core import db, mail  # noqa: E402
+from app.core import db, llm, mail  # noqa: E402
 from app.core.config import get_settings  # noqa: E402
 from app.main import app  # noqa: E402
+from tests.fakes import Claude  # noqa: E402
 
 
 @pytest.fixture(scope="session")
@@ -32,9 +34,24 @@ def owner_engine():
 
 @pytest.fixture(autouse=True)
 def clean(owner_engine):
-    tables = ", ".join(t.name for t in db.Base.metadata.sorted_tables)
-    with owner_engine.begin() as connection:
-        connection.execute(text(f"TRUNCATE {tables}"))
+    with owner_engine.begin() as connection:  # for a few rows, DELETE is much faster than TRUNCATE
+        for table in reversed(db.Base.metadata.sorted_tables):
+            connection.execute(table.delete())
+
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    def refuse(*_):
+        raise AssertionError("A test tried to reach Claude")
+
+    monkeypatch.setattr(llm, "client", refuse)
+
+
+@pytest.fixture
+def claude(monkeypatch) -> Claude:
+    fake = Claude()
+    monkeypatch.setattr(llm, "_send", fake)
+    return fake
 
 
 @pytest.fixture

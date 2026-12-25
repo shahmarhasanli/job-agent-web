@@ -11,6 +11,7 @@ from sqlalchemy import delete, inspect, select, update
 from app import models
 from app.core import db
 from app.core.crypto import keyed_hash
+from app.core.llm import LlmUsage
 from app.core.ownership import Owned
 from app.core.ratelimit import enforce
 from app.features.auth import service
@@ -58,6 +59,8 @@ def download_data(user: User = Depends(service.current_user)) -> JSONResponse:
     with db.owned_session(user.id) as s:
         for model in owned_models():
             data[model.__tablename__] = [_row(row) for row in s.scalars(select(model))]
+        usage = select(LlmUsage).where(LlmUsage.user_id == user.id).order_by(LlmUsage.at)
+        data["ai_usage"] = [_row(row) for row in s.scalars(usage)]
     return JSONResponse(jsonable_encoder(data), headers={"Content-Disposition": 'attachment; filename="my-data.json"'})
 
 

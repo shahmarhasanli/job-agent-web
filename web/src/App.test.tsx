@@ -19,6 +19,8 @@ beforeEach(() => {
     "GET /api/account": () =>
       signedIn ? json({ email: "ana@example.com", name: "", language: "en" }) : problem(401, "signed_out"),
     "GET /api/auth/options": () => json({ google: false }),
+    "GET /api/guide": () =>
+      json({ step: "cv", problem: "", facts: [], unclear: [], search: {}, questions: [], answers: {} }),
     "POST /api/auth/code": empty,
     "POST /api/auth/code/check": () => ((signedIn = true), empty()),
     "POST /api/auth/sign-out": empty,
@@ -62,7 +64,7 @@ test("both languages have the same texts and placeholders", () => {
 test("signs in as soon as the sixth digit is typed", async () => {
   const user = open();
   await user.type(await toCode(user), "12 34-56");
-  await screen.findByRole("heading", { name: "You're in" });
+  await screen.findByRole("heading", { name: "Add your CV" });
   expect(calls).toContainEqual(["POST /api/auth/code", { email: "ana@example.com", language: "en" }]);
   const checks = calls.filter(([key]) => key.endsWith("/check"));
   expect(checks).toEqual([
@@ -92,7 +94,7 @@ test("a wrong code is explained and can be typed again", async () => {
   expect((code as HTMLInputElement).value).toBe("");
   answers["POST /api/auth/code/check"] = works;
   await user.type(code, "111111");
-  await screen.findByRole("heading", { name: "You're in" });
+  await screen.findByRole("heading", { name: "Add your CV" });
 });
 
 test("sending trouble keeps the address", async () => {

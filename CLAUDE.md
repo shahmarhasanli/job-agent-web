@@ -11,6 +11,8 @@ uv sync --all-groups ; npm --prefix web install
 uv run python -m scripts.database start     # local PostgreSQL on port 5434. No Docker.
 uv run python -m scripts.serve              # API on 8010; starts the database and migrates
 npm --prefix web run dev                    # pages on 5174
+uv run python -m scripts.serve --made-up-ai # API that needs no Claude; every CV is the same made-up person
+uv run python -m evals.check --spend 4      # real Claude on made-up CVs. Costs money: ask first.
 uv run ruff check . ; uv run ruff format .
 uv run pytest                               # needs the local database
 npm --prefix web run build ; npm --prefix web test
@@ -21,10 +23,14 @@ In development, sign-in codes appear in the API's log instead of an email.
 
 ## Layout
 
-- `app/core/`: `ownership.py` (keeps people's data apart), `db.py`, `ratelimit.py`, `mail.py`, `config.py`.
+- `app/core/`: `ownership.py` (keeps people's data apart), `db.py`, `ratelimit.py`, `mail.py`, `config.py`,
+  `llm.py` (the only place that calls Claude; holds the cost limits).
 - `app/features/<name>/`: one folder per feature. `app/models.py` lists every table; add new models there.
+- `app/features/guide/`: `extract.py` + `parse_file.py` (file to text, in its own process), `cv_reader.py` (text to
+  facts, each looked up in the CV), `wishes.py` (typed wishes to settings), `service.py` (which step comes next).
+- `evals/`: made-up CVs with what must be found in them. `tests/test_cvs.py` runs them without Claude.
 - `migrations/security.py`: `owned()` or `shared()` must be called for every new table.
-- `web/src/`: `i18n.tsx` (texts), `api.ts` (calls), `parts.tsx` (shared parts), `pages/`.
+- `web/src/`: `texts/` (en, az), `i18n.tsx`, `api.ts` (calls), `parts.tsx` (shared parts), `guide/`, `pages/`.
 
 ## Rules
 
@@ -34,5 +40,7 @@ In development, sign-in codes appear in the API's log instead of an email.
 - Never log or return a CV, an email address or a code. The development email log is the only exception.
 - CVs, adverts and typed text are untrusted. Never give the model tools while it reads them. Never invent a fact.
 - The site never submits an application.
-- Every text in `web/src/i18n.tsx` in EN and AZ. The API returns error codes, not sentences.
+- Every screen that uses AI must also work without it. Call `llm.ask` with no database session open.
+- An uploaded CV stays in memory only. Never store it.
+- Every text in `web/src/texts/` in EN and AZ. The API returns error codes, not sentences.
 - Tests use made-up people and never touch the network.

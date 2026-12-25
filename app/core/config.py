@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     smtp_user: str = ""
     smtp_password: SecretStr = SecretStr("")
     email_from: str = ""
+    model: str = "claude-opus-5-6"  # must have a price in llm.PRICES
+    ai_monthly_usd: float = 100.0  # for the whole site; nothing can go over it
+    ai_person_monthly_usd: float = 3.0
+    admin_email: str = ""  # hears when half and 80% of the site's month is used
     google_client_id: str = ""
     google_client_secret: SecretStr = SecretStr("")
 
@@ -45,6 +49,7 @@ class Settings(BaseSettings):
                 "JOBWEB_PUBLIC_URL (https)": not self.public_url.startswith("https://"),
                 "JOBWEB_SMTP_HOST": not self.smtp_host,
                 "JOBWEB_EMAIL_FROM": not self.email_from,
+                "JOBWEB_ADMIN_EMAIL": not self.admin_email,
                 "JOBWEB_DATABASE_URL": "database_url" not in self.model_fields_set,
             }
             if any(missing.values()):

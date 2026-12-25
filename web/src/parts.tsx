@@ -29,7 +29,7 @@ export function Button({
   busy,
   children,
   ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & { kind?: "main" | "quiet" | "danger"; busy?: string | false }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & { kind?: "main" | "quiet" | "danger" | "link"; busy?: string | false }) {
   return (
     <button type="button" className={`button ${kind}`} {...rest} disabled={rest.disabled || !!busy}>
       {busy || children}

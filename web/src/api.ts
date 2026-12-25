@@ -1,6 +1,40 @@
-import type { Language, Text } from "./i18n";
+import { TEXTS, type Language, type Text } from "./i18n";
 
 export type Account = { email: string; name: string; language: Language };
+
+export type Step = "cv" | "reading" | "check" | "search" | "questions" | "done";
+export type Fact = {
+  id: string;
+  parent_id: string | null;
+  kind: string;
+  label: string;
+  text: string;
+  organization: string;
+  start: string;
+  end: string;
+  in_cv: boolean;
+};
+export type Unclear = { id: string; question: string; fact_id: string | null };
+export type Search = {
+  titles: string[];
+  skills: string[];
+  regions: string[];
+  workplaces: string[];
+  salary: string;
+  wishes: string;
+};
+export type AnswerKey = "work_permit" | "salary";
+export type GuideState = {
+  step: Step;
+  problem: string;
+  facts: Fact[];
+  unclear: Unclear[];
+  search: Search;
+  questions: AnswerKey[];
+  answers: Partial<Record<AnswerKey, string>>;
+};
+export type FactChange = Pick<Fact, "text" | "organization" | "start" | "end">;
+export type ShortProfile = Record<"name" | "title" | "organization" | "start" | "end" | "location" | "skills", string>;
 
 export class ApiError extends Error {
   constructor(
@@ -16,8 +50,9 @@ async function send(method: string, path: string, body?: unknown): Promise<Respo
   try {
     response = await fetch(`/api${path}`, {
       method,
-      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      // The browser itself describes a form with a file.
+      headers: body === undefined || body instanceof FormData ? undefined : { "Content-Type": "application/json" },
+      body: body === undefined || body instanceof FormData ? body : JSON.stringify(body),
     });
   } catch {
     throw new ApiError(0, "offline");
@@ -27,11 +62,9 @@ async function send(method: string, path: string, body?: unknown): Promise<Respo
   throw new ApiError(response.status, answer?.detail?.code ?? "other");
 }
 
-const KNOWN = ["wrong_code", "too_many_tries", "email_failed", "invalid", "offline"];
-
 export function errorText(error: unknown): Text {
-  const code = error instanceof ApiError ? error.code : "";
-  return (KNOWN.includes(code) ? `error_${code}` : "error_other") as Text;
+  const key = `error_${error instanceof ApiError ? error.code : "other"}`;
+  return key in TEXTS.en ? (key as Text) : "error_other";
 }
 
 export const api = {
@@ -51,4 +84,22 @@ export const api = {
   setLanguage: (language: Language) => send("PATCH", "/account", { language }),
   data: async (): Promise<Blob> => (await send("GET", "/account/data")).blob(),
   deleteAccount: () => send("DELETE", "/account"),
+
+  guide: async (): Promise<GuideState> => (await send("GET", "/guide")).json(),
+  sendCv: (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return send("POST", "/guide/cv", form);
+  },
+  sendText: (text: string) => send("POST", "/guide/text", { text }),
+  sendShort: (profile: ShortProfile) => send("POST", "/guide/short", profile),
+  changeFact: (id: string, change: FactChange) => send("PUT", `/profile/facts/${id}`, change),
+  deleteFact: (id: string) => send("DELETE", `/profile/facts/${id}`),
+  settleUnclear: (id: string) => send("DELETE", `/guide/unclear/${id}`),
+  confirm: () => send("POST", "/guide/confirm"),
+  wishes: async (words: string, current: Search): Promise<Search> =>
+    (await send("POST", "/guide/wishes", { words, current })).json(),
+  saveSearch: (search: Search) => send("PUT", "/guide/search", search),
+  saveAnswers: (answers: Partial<Record<AnswerKey, string>>) => send("PUT", "/guide/answers", { answers }),
+  skip: (step: "cv" | "search" | "questions") => send("POST", `/guide/skip/${step}`),
 };

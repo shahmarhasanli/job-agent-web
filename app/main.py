@@ -10,8 +10,11 @@ from app.core.config import get_settings
 from app.features.account.router import router as account
 from app.features.auth.google import router as google
 from app.features.auth.router import router as auth
+from app.features.guide.router import router as guide
+from app.features.profile.router import router as profile
 
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
+MAX_BODY = 6_000_000  # a CV and a little more
 
 
 @asynccontextmanager
@@ -29,7 +32,7 @@ app = FastAPI(
     redoc_url=None,
     openapi_url=None if get_settings().production else "/api/openapi.json",
 )
-for router in (auth, google, account):
+for router in (auth, google, account, guide, profile):
     app.include_router(router)
 
 
@@ -39,6 +42,8 @@ async def protect(request: Request, call_next):
     origin = request.headers.get("origin")
     if request.method not in SAFE_METHODS and origin and origin != get_settings().public_url:
         return JSONResponse({"detail": {"code": "wrong_site"}}, 403)
+    if int(request.headers.get("content-length") or 0) > MAX_BODY:
+        return JSONResponse({"detail": {"code": "file_too_big"}}, 413)
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "same-origin"

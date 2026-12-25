@@ -1,7 +1,8 @@
 # Job agent for the web
 
 A website where people add their CV, see the tech jobs that fit them and why, and get a CV and cover letter
-for each one. Being built in phases; so far it has accounts, private data and the page shell.
+for each one. Being built in phases; so far it has accounts, private data and
+the guided start: CV, check, search and two questions. Jobs come next.
 
 ## Run it
 
@@ -17,6 +18,16 @@ npm --prefix web run dev
 
 Open http://localhost:5174. The sign-in code appears in the API's window.
 
+Reading CVs needs Claude: `ant auth login   # or set ANTHROPIC_API_KEY, ant CLI:
+https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart`. Without it the pages offer forms instead.
+To try every screen for free, start the API with `uv run python -m scripts.serve --made-up-ai`: every CV is then
+read as the same made-up person.
+
+## Check the quality of CV reading
+
+`uv run python -m evals.check --spend 4` reads the made-up CVs in `evals/cvs.py` with the real Claude and reports
+mistakes, time and cost. It costs money and stops before passing the amount given.
+
 ## Settings
 
 Environment variables. Development needs none; production refuses to start without the first group.
@@ -29,5 +40,8 @@ Environment variables. Development needs none; production refuses to start witho
 | `JOBWEB_DATABASE_URL` | PostgreSQL as the restricted `jobweb_app` role |
 | `JOBWEB_SMTP_HOST`, `JOBWEB_SMTP_PORT`, `JOBWEB_SMTP_USER`, `JOBWEB_SMTP_PASSWORD`, `JOBWEB_EMAIL_FROM` | sending the codes |
 | `JOBWEB_OWNER_DATABASE_URL` | the database owner, only for `uv run alembic upgrade head` |
+| `ANTHROPIC_API_KEY` | Claude, on a server |
+| `JOBWEB_ADMIN_EMAIL` | hears when half and 80% of the month's AI money is used |
+| `JOBWEB_AI_MONTHLY_USD`, `JOBWEB_AI_PERSON_MONTHLY_USD` | optional: the most AI may cost a month, for the site (100) and per person (3) |
 | `JOBWEB_GOOGLE_CLIENT_ID`, `JOBWEB_GOOGLE_CLIENT_SECRET` | optional: shows "Continue with Google" |
 | `JOBWEB_POSTGRES_BIN` | optional, development: PostgreSQL's `bin` folder |

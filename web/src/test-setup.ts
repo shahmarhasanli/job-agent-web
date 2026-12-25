@@ -13,3 +13,5 @@ HTMLDialogElement.prototype.showModal = function () {
 HTMLDialogElement.prototype.close = function () {
   this.open = false;
 };
+// jsdom cannot scroll.
+window.scrollTo = () => {};

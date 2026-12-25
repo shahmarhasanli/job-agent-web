@@ -1,7 +1,6 @@
 """Nobody can reach another person's rows: not through the app's code, and not around it."""
 
 import json
-import uuid
 
 import pytest
 from sqlalchemy import delete, insert, select, text, update
@@ -13,6 +12,7 @@ from app.core.config import get_settings
 from app.core.ownership import OwnershipError, bind
 from app.features.account.router import owned_models
 from app.features.auth.models import User
+from app.features.guide.models import Guide
 from app.features.profile.models import JobSearch, ProfileFact, SavedAnswer
 
 # One example row for every table with personal data. A new table without one fails the tests.
@@ -20,6 +20,7 @@ EXAMPLES = {
     ProfileFact: {"kind": "role", "position": 0, "text": "SECRET"},
     SavedAnswer: {"key": "salary", "answer": "SECRET"},
     JobSearch: {"settings": {"titles": "SECRET"}},
+    Guide: {"suggestion": {"titles": "SECRET"}},
 }
 every_table = pytest.mark.parametrize("model", list(EXAMPLES), ids=lambda m: m.__tablename__)
 
@@ -48,7 +49,7 @@ def test_every_personal_table_is_covered(owner_engine):
             ).scalars()
         )
     names = {m.__tablename__ for m in EXAMPLES}
-    assert with_owner - {"sessions"} == names  # sessions are read before anyone is signed in
+    assert with_owner - {"sessions", "llm_usage"} == names  # read before anyone signs in, and for the site's total
     assert protected == names
 
 
@@ -60,10 +61,10 @@ def test_the_code_only_sees_own_rows(people, model):
     with db.owned_session(bob.id) as s:
         assert s.scalars(select(model)).all() == []
         assert s.get(model, row.id) is None
-        assert s.execute(update(model).values(updated_at=db.now())).rowcount == 0
+        assert s.execute(update(model).values(user_id=bob.id)).rowcount == 0
         assert s.execute(delete(model)).rowcount == 0
     with db.owned_session(ana.id) as s:
-        assert s.scalars(select(model)).one().updated_at == row.updated_at
+        assert s.scalars(select(model)).one().id == row.id
 
 
 @every_table
@@ -73,7 +74,7 @@ def test_the_code_alone_is_enough(people, model, owner_engine):
     with Session(owner_engine) as s:
         bind(s, bob.id)
         assert s.scalars(select(model)).all() == []
-        assert s.execute(update(model).values(updated_at=db.now())).rowcount == 0
+        assert s.execute(update(model).values(user_id=bob.id)).rowcount == 0
         assert s.execute(delete(model)).rowcount == 0
     with Session(owner_engine) as s:
         bind(s, ana.id)
@@ -104,7 +105,7 @@ def test_nobody_can_write_for_someone_else(people, model):
     with pytest.raises(OwnershipError), db.session() as s:
         s.scalars(select(model)).all()
     with pytest.raises(ProgrammingError, match="row-level security"), db.owned_session(bob.id) as s:
-        s.execute(insert(model).values(id=uuid.uuid4(), user_id=ana.id, **values))
+        s.execute(insert(model).values(user_id=ana.id, **values))
     with pytest.raises(ProgrammingError, match="row-level security"), db.owned_session(ana.id) as s:
         s.connection().execute(update(model.__table__).values(user_id=bob.id))
 

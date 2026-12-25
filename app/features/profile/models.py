@@ -55,6 +55,7 @@ class ProfileFact(Owned, Base):
     organization: Mapped[str] = mapped_column(String(300), default="")
     start: Mapped[str] = mapped_column(String(40), default="")
     end: Mapped[str] = mapped_column(String(40), default="")
+    in_cv: Mapped[bool] = mapped_column(default=True)  # False: AI wrote it, but the CV's text doesn't show it
     updated_at: Mapped[datetime] = mapped_column(default=now, onupdate=now)
 
 
@@ -71,7 +72,7 @@ class SavedAnswer(Owned, Base):
 
 
 class JobSearch(Owned, Base):
-    """What the person is looking for. One row each."""
+    """What the person is looking for, a guide.schemas.Search. One row each."""
 
     __tablename__ = "searches"
     __table_args__ = (UniqueConstraint("user_id"),)

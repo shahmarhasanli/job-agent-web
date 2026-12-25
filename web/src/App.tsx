@@ -3,7 +3,7 @@ import { Link, NavLink, Route, Routes, useNavigate } from "react-router";
 import { api, errorText, type Account } from "./api";
 import { useI18n, type Text } from "./i18n";
 import { AccountPage } from "./pages/AccountPage";
-import { Home } from "./pages/Home";
+import { Guide } from "./guide/Guide";
 import { SignIn } from "./pages/SignIn";
 import { Button, Notice } from "./parts";
 
@@ -66,7 +66,7 @@ export function App() {
       </header>
       <main className="page">
         <Routes>
-          <Route path="/" element={<Home />} />
+          <Route path="/" element={<Guide />} />
           <Route path="/account" element={<AccountPage account={account} onSignedOut={signedOut} />} />
           <Route
             path="*"
