@@ -19,7 +19,7 @@ from app.features.matching import ranking, scoring
 from app.features.matching.models import UserJob
 from app.features.matching.schemas import JobCard, Matches, MoreJobs, ScoredJob
 
-FIRST_DAY, EVERY_DAY = 10, 3  # jobs judged by Claude in 24 hours
+FIRST_DAY, EVERY_DAY = 10, 3  # jobs judged by AI in 24 hours
 PARALLEL = 3
 PAGE = 20
 WAYS = {"remote", "hybrid", "on-site", "onsite", "in-office"}  # not a place, and shown separately
@@ -86,7 +86,7 @@ def _score(user_id: uuid.UUID, job_id: int | None) -> str:
             put(s, user_id, jobs[0].id, scored_at=db.now(), **values)
         return ""
 
-    # The first runs alone, so the others can read the profile from the cache.
+    # The first runs alone: when AI doesn't work, the others aren't tried.
     problems = [one(ids) for ids in todo[:1]]
     with ThreadPoolExecutor(PARALLEL) as pool:
         problems += pool.map(one, todo[1:])
@@ -167,7 +167,7 @@ def matches(user_id: uuid.UUID) -> Matches:
 
 
 def more_jobs(user_id: uuid.UUID, page: int) -> MoreJobs:
-    """Jobs that passed the free checks and that Claude hasn't judged for this person."""
+    """Jobs that passed the free checks and that the AI hasn't judged for this person."""
     with db.owned_session(user_id) as s:
         search = current_search(s, get_guide(s, user_id))
         mine = {r.job_id: r for r in s.scalars(select(UserJob))}

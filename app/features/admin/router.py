@@ -1,4 +1,4 @@
-"""How the site is doing, for its owner: counts and cost only. No page or call here shows anything about one person."""
+"""How the site is doing, for its owner: counts and AI use only. No page or call here shows anything about one person."""
 
 from datetime import timedelta
 
@@ -20,7 +20,7 @@ router = APIRouter(prefix="/api/admin", tags=["admin"])
 class Purpose(BaseModel):
     purpose: str
     calls: int
-    usd: float
+    tokens: int
 
 
 class BrokenBoard(BaseModel):
@@ -34,8 +34,8 @@ class Overview(BaseModel):
     new_this_week: int
     active_this_week: int
     steps: dict[str, int]  # how many people got this far
-    spent_usd: float
-    limit_usd: float
+    used_tokens: int
+    limit_tokens: int
     people_with_ai: int  # this month
     purposes: list[Purpose]
     open_jobs: int
@@ -60,12 +60,12 @@ def overview() -> Overview:
             return s.scalar(select(func.count()).select_from(model).where(*where))
 
         this_month = llm.LlmUsage.at >= llm.month()
-        cost = func.sum(llm.LlmUsage.cost_usd)
+        used = func.sum(llm.LlmUsage.tokens)
         purposes = s.execute(
-            select(llm.LlmUsage.purpose, func.count(), cost)
+            select(llm.LlmUsage.purpose, func.count(), used)
             .where(this_month)
             .group_by(llm.LlmUsage.purpose)
-            .order_by(cost.desc())
+            .order_by(used.desc())
         ).all()
         broken = s.scalars(select(Feed).where(Feed.enabled, Feed.problem != "").order_by(Feed.name)).all()
         return Overview(
@@ -74,10 +74,10 @@ def overview() -> Overview:
             active_this_week=count(User, User.seen_at > week),
             # Row-level security hides personal tables from this session. This function only returns five numbers.
             steps=s.execute(text("SELECT site_steps()")).scalar_one(),
-            spent_usd=llm.spent(s),
-            limit_usd=get_settings().ai_monthly_usd,
+            used_tokens=llm.spent(s),
+            limit_tokens=get_settings().ai_monthly_tokens,
             people_with_ai=s.scalar(select(func.count(llm.LlmUsage.user_id.distinct())).where(this_month)),
-            purposes=[Purpose(purpose=p, calls=n, usd=usd) for p, n, usd in purposes],
+            purposes=[Purpose(purpose=p, calls=n, tokens=used) for p, n, used in purposes],
             open_jobs=count(Job, Job.closed_at.is_(None)),
             boards=count(Feed, Feed.enabled),
             broken_boards=[BrokenBoard(name=f.name, source=f.source, problem=f.problem) for f in broken],

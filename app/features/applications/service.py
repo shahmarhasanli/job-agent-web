@@ -32,8 +32,8 @@ from app.features.matching.models import UserJob
 from app.features.profile.models import FactKind, FactStatus, ProfileFact, SavedAnswer
 
 log = logging.getLogger(__name__)
-A_MONTH = 3  # applications written by Claude
-ANSWERS_A_MONTH = 10  # times Claude fills in questions
+A_MONTH = 3  # applications written by AI
+ANSWERS_A_MONTH = 10  # times AI fills in questions
 REMIND_AFTER = timedelta(days=10)
 VISA_WORKING_DAYS = 3
 ENDED = ("offer", "rejected")  # no more reminders

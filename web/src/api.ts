@@ -129,10 +129,10 @@ export type AdminOverview = {
   new_this_week: number;
   active_this_week: number;
   steps: Record<"cv" | "search" | "matches" | "application" | "applied", number>;
-  spent_usd: number;
-  limit_usd: number;
+  used_tokens: number;
+  limit_tokens: number;
   people_with_ai: number;
-  purposes: { purpose: string; calls: number; usd: number }[];
+  purposes: { purpose: string; calls: number; tokens: number }[];
   open_jobs: number;
   boards: number;
   broken_boards: { name: string; source: string; problem: string }[];

@@ -10,7 +10,7 @@
 - [ ] A lawyer reviewed the texts in `web/src/legal/`, in English and Azerbaijani. Then set `JOBWEB_LEGAL_REVIEWED_ON`.
       Without that date the site doesn't start in production. Questions for the lawyer are below.
 - [ ] Greenhouse and Ashby answered whether the site may use their public feeds
-- [ ] How to keep out countries that Anthropic doesn't support (terms only, or also a block by country)
+- [ ] How to keep out countries that OpenAI doesn't support (terms only, or also a block by country)
 
 ## Questions for the lawyer
 
@@ -18,7 +18,8 @@
    The Commission's draft guidelines of May 2026 suggest so. Sharing scores with employers or agencies would change that.
 2. What does Article 50 (telling people about AI, marking AI-made text) require for the CVs and letters?
 3. Which law and which data protection authority apply to the operator? Is an EU representative (GDPR Article 27) needed?
-4. Is a data protection impact assessment needed? Is the transfer to Anthropic in the USA covered by its contract terms?
+4. Is a data protection impact assessment needed? Is a data processing agreement with Simaizeer in place, and does it
+   cover passing CVs to OpenAI in the USA?
 5. CVs can contain health, religion or union membership. Is asking people to leave it out enough?
 6. Are two years for unused accounts and 14 days for backups acceptable?
 7. Do the terms work for consumers in the countries we aim at?
@@ -38,7 +39,9 @@
 - [ ] Email domain set up (SPF, DKIM, DMARC), and a code arrives in Gmail and Outlook
 - [ ] A monitor outside the server asks `/api/health` every few minutes and tells the owner. An alert email can't be
       sent when the server itself is down.
-- [ ] Monthly spending limit also set in the Claude Console
+- [ ] ShahAgent workspace: model set, "Help improve the AI model" off, the five workflows saved, a key with a monthly
+      token limit, and `uv run python -m scripts.workflows check` says ok for each
+- [ ] The privacy page names the AI provider that the workspace really uses
 
 ## Built and tested
 
@@ -47,15 +50,15 @@
 - [x] Security headers, and a policy that allows scripts only from the site itself
 - [x] Every address except sign-in, health and site information needs a sign-in
 - [x] Emails about errors, without personal data
-- [x] Owner's page with counts and cost only
+- [x] Owner's page with counts and AI use only
 - [x] Unused accounts get an email and are deleted after two years
 - [x] Backup and restore test on the development database
 - [x] No known security problems in the libraries (`uvx pip-audit`, `npm audit`)
 
 ## On the server, before opening
 
-- [ ] The whole start on a real phone, in both languages, with real Claude
-- [ ] `uv run python -m evals.check --spend 4` passes
+- [ ] The whole start on a real phone, in both languages, with the real AI
+- [ ] `uv run python -m evals.check --tokens 400000` passes
 - [ ] Restore test against the real database service
 - [ ] Break something on purpose and check that the alert arrives
 

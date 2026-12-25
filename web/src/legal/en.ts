@@ -30,7 +30,7 @@ export const en: Documents = {
     ],
     [
       "Who works for us",
-      "Anthropic in the USA runs Claude, the AI that reads your CV, compares jobs and writes texts. It gets your whole CV each time you have it read, contact details included. Later it gets your facts without your name, email and phone number. It doesn't train its models with them. It usually keeps the texts for up to 30 days, and longer if its safety checks flag them. Its contract includes the EU's standard contractual clauses.",
+      "Simaizeer runs the AI that reads your CV, compares jobs and writes texts. It passes them to a model from OpenAI in the USA. They get your whole CV each time you have it read, contact details included. Later they get your facts without your name, email and phone number. Simaizeer deletes these texts about two hours after each step. OpenAI usually keeps them for up to 30 days to check for abuse, and doesn't train its models with them. The contracts include the EU's standard contractual clauses.",
       "Microsoft Azure runs our servers and sends our emails. The servers are in the European Union.",
       "Cloudflare stores your CV file in the European Union. Only our site can open it; there is no public link.",
       "Google confirms who you are, if you choose to sign in with Google.",
@@ -49,7 +49,7 @@ export const en: Documents = {
     ],
     [
       "Scores",
-      "Claude gives jobs a score to show how well they may fit you. Only you see it. It decides nothing about you, and you can apply to any job.",
+      "AI gives jobs a score to show how well they may fit you. Only you see it. It decides nothing about you, and you can apply to any job.",
     ],
     [
       "Your rights",
@@ -67,7 +67,7 @@ export const en: Documents = {
     [
       "Who can use it",
       "You must be 18 or older, and the email address must be yours.",
-      "The AI isn't available in some countries, including Russia, Belarus, China and Iran. Please don't use the site from a country that Anthropic doesn't support.",
+      "The AI isn't available in some countries, including Russia, Belarus, China and Iran. Please don't use the site from a country that OpenAI doesn't support.",
     ],
     [
       "What we ask of you",
@@ -98,7 +98,7 @@ export const en: Documents = {
     ["Contact", "{operator}, {address}, {contact}."],
   ],
   ai: [
-    ["Which AI", "This site uses Claude, made by Anthropic. You are not talking to a person."],
+    ["Which AI", "This site uses a model made by OpenAI, which Simaizeer runs for us. You are not talking to a person."],
     [
       "What it does",
       "It reads your CV and turns it into a profile that you check.",

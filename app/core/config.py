@@ -13,7 +13,8 @@ DEV_SECRET = "development-only-secret-not-for-production"
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="JOBWEB_", env_ignore_empty=True)
+    # hide_input_in_errors: a wrong setting must not print the secrets beside it.
+    model_config = SettingsConfigDict(env_prefix="JOBWEB_", env_ignore_empty=True, hide_input_in_errors=True)
 
     environment: Literal["development", "production"] = "development"
     secret: SecretStr = SecretStr(DEV_SECRET)
@@ -32,9 +33,11 @@ class Settings(BaseSettings):
     r2_bucket: str = ""
     r2_access_key_id: str = ""
     r2_secret_access_key: SecretStr = SecretStr("")
-    model: str = "claude-opus-5-6"  # must have a price in llm.PRICES
-    ai_monthly_usd: float = 100.0  # for the whole site; nothing can go over it
-    ai_person_monthly_usd: float = 3.0
+    # AI answers come from workflows in the site's own ShahAgent workspace. The key says which workspace that is.
+    shahagent_url: str = "https://core.simaizeer.org"
+    shahagent_key: SecretStr = SecretStr("")
+    ai_monthly_tokens: int = 10_000_000  # for the whole site; nothing can go over it
+    ai_person_monthly_tokens: int = 500_000
     admin_email: str = ""  # hears about trouble and AI cost, and sees the admin page
     # Shown on the privacy and terms pages.
     operator_name: str = ""
@@ -71,6 +74,8 @@ class Settings(BaseSettings):
                 "JOBWEB_SMTP_HOST": not self.smtp_host,
                 "JOBWEB_EMAIL_FROM": not self.email_from,
                 "JOBWEB_ADMIN_EMAIL": not self.admin_email,
+                "JOBWEB_SHAHAGENT_KEY": not self.shahagent_key.get_secret_value(),
+                "JOBWEB_SHAHAGENT_URL (https)": not self.shahagent_url.startswith("https://"),
                 "JOBWEB_OPERATOR_NAME": not self.operator_name,
                 "JOBWEB_OPERATOR_ADDRESS": not self.operator_address,
                 "JOBWEB_CONTACT_EMAIL": not self.contact_email,

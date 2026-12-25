@@ -12,7 +12,7 @@ from app.features.guide.models import CvFile, Guide
 from app.features.guide.schemas import QUESTIONS, Fact, Search, State, Step, StoredCv
 from app.features.profile.models import FactStatus, JobSearch, ProfileFact, SavedAnswer
 
-READING_LIMIT = timedelta(minutes=6)  # longer than a call may take, so the server must have been restarted
+READING_LIMIT = timedelta(minutes=7)  # longer than llm.ask may take, so the server must have been restarted
 
 
 def get_guide(s: Session, user_id: uuid.UUID) -> Guide:
@@ -95,11 +95,11 @@ def replace_facts(s: Session, facts: list[ProfileFact]) -> None:
         level = [f for f in facts if f.parent_id in above]
 
 
-def read_cv(user_id: uuid.UUID, cv: CvText, data: bytes, language: str) -> None:
+def read_cv(user_id: uuid.UUID, cv: CvText, language: str) -> None:
     """Runs after the upload was answered. The CV is only in memory here."""
     problem, result = "", None
     try:
-        result = cv_reader.read(user_id, cv, data, language)
+        result = cv_reader.read(user_id, cv, language)
     except llm.LlmError as e:
         problem = e.problem
     except cv_reader.NotACv:

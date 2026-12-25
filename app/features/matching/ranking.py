@@ -1,4 +1,4 @@
-"""Free checks that sort all open jobs for one person, so Claude only reads the most promising ones."""
+"""Free checks that sort all open jobs for one person, so the AI only reads the most promising ones."""
 
 import re
 import threading
@@ -34,7 +34,7 @@ SAME = {
     "sre": "site reliability engineer",
 }
 PAIRS = (("front end", "frontend"), ("back end", "backend"), ("full stack", "fullstack"), ("generative ai", "ai"))
-# How senior a job is doesn't say what it is. Claude judges the level.
+# How senior a job is doesn't say what it is. The AI judges the level.
 LEVELS = set("senior sr junior jr lead staff principal mid middle level i ii iii iv the a of and for".split())
 BEGINNER = re.compile(r"\b(intern|internship|trainee\w*|apprentice\w*|working student|werkstudent\w*|graduate)\b", re.I)
 

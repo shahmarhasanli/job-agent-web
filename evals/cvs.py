@@ -34,7 +34,7 @@ class Case:
     finds: list[str] = field(default_factory=list)  # must be among the facts
     never: list[str] = field(default_factory=list)  # must not be anywhere in the answer
     asks: bool = False  # something is unclear on purpose
-    scan: bool = False
+    scan: bool = False  # a picture: refused before any AI sees it
     is_cv: bool = True
 
 

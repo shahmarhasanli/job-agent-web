@@ -85,7 +85,7 @@ def upload_cv(file: UploadFile, tasks: BackgroundTasks, user: User = Depends(cur
     except extract.Unreadable as e:
         raise AppError(400, e.code) from None
     _claim(user)
-    tasks.add_task(service.read_cv, user.id, cv, data, user.language)
+    tasks.add_task(service.read_cv, user.id, cv, user.language)
     kept = cv_file.save(user.id, data, cv.kind)
     tasks.add_task(files.delete_due)  # the file this one replaced
     return Uploaded(kept=kept)
@@ -115,7 +115,7 @@ def read_cv_again(tasks: BackgroundTasks, user: User = Depends(current_user)) ->
     except extract.Unreadable as e:
         raise AppError(400, e.code) from None
     _claim(user)
-    tasks.add_task(service.read_cv, user.id, cv, data, user.language)
+    tasks.add_task(service.read_cv, user.id, cv, user.language)
 
 
 @router.post("/text", status_code=202)
@@ -126,7 +126,7 @@ def paste_cv(body: CvWords, tasks: BackgroundTasks, user: User = Depends(current
     except extract.Unreadable as e:
         raise AppError(400, e.code) from None
     _claim(user)
-    tasks.add_task(service.read_cv, user.id, cv, b"", user.language)
+    tasks.add_task(service.read_cv, user.id, cv, user.language)
 
 
 @router.post("/short", status_code=204)

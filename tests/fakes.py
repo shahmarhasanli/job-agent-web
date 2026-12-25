@@ -1,9 +1,9 @@
-"""A made-up CV and a Claude that answers from a script."""
+"""A made-up CV and an AI that answers from a script."""
 
 import json
+import uuid
 import zipfile
 from io import BytesIO
-from types import SimpleNamespace
 
 import httpx
 from docx import Document
@@ -82,30 +82,102 @@ VERDICT = {
 }
 
 
-class Claude:
-    """Stands in for llm._send. `answers` are dicts to return, or errors to raise, in turn; the last one repeats."""
+OFF = 401  # what ShahAgent answers without a valid key
+LOST = httpx.ReadTimeout("no answer")
+OFFLINE = httpx.ConnectError("no connection")
+NEVER = "never"  # an answer that doesn't come
+REFUSAL = "I can't help with that."
 
-    def __init__(self):
+
+def failed(error: str, tokens: int = 0) -> dict:
+    """A run that failed, as ShahAgent reports it."""
+    return {"status": "failed", "error": error, "usage": {"totalTokens": tokens}}
+
+
+class Clock:
+    """Stands in for `time` in llm.py, so tests never wait."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+
+
+class Ai:
+    """Stands in for ShahAgent's public API and the workflows behind it.
+
+    `answers` are used in turn, one for each new run; the last one repeats. An answer is a dict (the JSON the AI
+    writes), a text, a function of the workflow and its inputs that returns one of those, or the result of `failed`.
+    `trouble` comes before that, one for each request: an HTTP status, an httpx.Response, or an error to raise.
+    """
+
+    def __init__(self, clock: Clock) -> None:
         self.answers: list = [answer()]
-        self.asked: list[dict] = []
-        self.stop_reason = "end_turn"
-        self.usage = (1000, 2000)
+        self.trouble: list = []
+        self.asked: list[dict] = []  # the inputs of each run, with its workflow
+        self.requests: list[httpx.Request] = []
+        self.tokens: int | None = 3000
+        self.seconds = 0.0  # how long a run takes
+        self.queued = False  # no run begins
+        self.runs: dict[str, dict] = {}  # by Idempotency-Key
+        self.clock = clock
 
-    def __call__(self, system, content, schema, max_tokens, effort):
-        self.asked.append({"system": system, "content": content, "max_tokens": max_tokens})
-        reply = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
-        if isinstance(reply, Exception):
-            raise reply
-        return SimpleNamespace(
-            stop_reason=self.stop_reason,
-            content=[SimpleNamespace(type="text", text=json.dumps(reply))],
-            usage=SimpleNamespace(
-                input_tokens=self.usage[0],
-                output_tokens=self.usage[1],
-                cache_read_input_tokens=None,
-                cache_creation_input_tokens=0,
-            ),
-        )
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        if self.trouble:
+            trouble = self.trouble.pop(0)
+            if isinstance(trouble, httpx.Response):
+                return trouble
+            if isinstance(trouble, int):
+                return self._refuse(trouble)
+            if trouble is LOST:
+                self._start(request)  # it did arrive
+            raise trouble
+        if self.answers == [OFF]:
+            return self._refuse(OFF)
+        if request.url.path.endswith("/cancel"):
+            run = next(r for r in self.runs.values() if r["id"] in request.url.path)
+            if run["status"] == "queued":
+                run |= {"status": "ended", "result": {"status": "cancelled", "usage": {"totalTokens": 0}}}
+            return httpx.Response(200, json=self._shown(run))
+        run = self._start(request)
+        left, wait = run["ends"] - self.clock.monotonic(), json.loads(request.content)["wait"]
+        if run["status"] == "running" and left <= wait:
+            self.clock.sleep(max(0.0, left))
+            run["status"] = "ended"
+        elif run["status"] != "ended":
+            self.clock.sleep(wait)
+            return httpx.Response(202, json=self._shown(run))
+        return httpx.Response(200, json=self._shown(run))
+
+    def _refuse(self, status: int) -> httpx.Response:
+        return httpx.Response(status, json={"error": {"code": "API_KEY_INVALID", "message": "SECRET"}})
+
+    def _start(self, request: httpx.Request) -> dict:
+        key = request.headers["Idempotency-Key"]
+        if key not in self.runs:
+            body, slug = json.loads(request.content), request.url.path.split("/")[-2]
+            self.asked.append({"workflow": slug, **body["input"]})
+            reply = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
+            if callable(reply):
+                reply = reply(slug, body["input"])
+            result = {"status": "completed", "output": reply if isinstance(reply, str) else json.dumps(reply)}
+            if self.tokens is not None:
+                result["usage"] = {"totalTokens": self.tokens}
+            if isinstance(reply, dict) and reply.get("status") == "failed":
+                result = reply
+            ends = self.clock.monotonic() + (float("inf") if reply == NEVER else self.seconds)
+            status = "queued" if self.queued else "running"
+            run = {"id": str(uuid.uuid4()), "status": status, "ends": ends, "result": result}
+            self.runs[key] = run
+        return self.runs[key]
+
+    def _shown(self, run: dict) -> dict:
+        return {"id": run["id"], "status": run["status"]} | (run["result"] if run["status"] == "ended" else {})
 
 
 class Bucket:
@@ -217,7 +289,7 @@ class Boards:
 
 
 def tailored(facts, **changes) -> dict:
-    """What Claude returns when it writes an application from the made-up CV. `facts` in the order Claude got them."""
+    """What the AI returns when it writes an application from the made-up CV. `facts` in the order the AI got them."""
     number = {f.text: n for n, f in enumerate(facts, 1)}
     return {
         "headline_id": number["AI Engineer"],

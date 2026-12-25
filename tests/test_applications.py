@@ -1,8 +1,6 @@
 from datetime import timedelta
 from io import BytesIO
 
-import anthropic
-import httpx
 import pytest
 from docx import Document
 from pypdf import PdfReader
@@ -98,8 +96,8 @@ def test_words_of_an_allowed_job_title_are_not_allowed_elsewhere():
 # ---------- preparing ----------
 
 
-def test_claude_writes_an_application(ana, job, claude):
-    claude.answers = [fakes.tailored(facts(ana))]
+def test_ai_writes_an_application(ana, job, ai):
+    ai.answers = [fakes.tailored(facts(ana))]
     ana.post(f"/api/applications/{job}/prepare")
     ana.post(f"/api/applications/{job}/prepare")  # pressing twice changes nothing
     waiting = get(ana, job)
@@ -110,15 +108,15 @@ def test_claude_writes_an_application(ana, job, claude):
     assert (now["working"], now["problem"], now["by_ai"], now["left_this_month"]) == ("", "", True, 2)
     assert [b["text"] for b in now["draft"]["bullets"]] == ["Cut answer time to 2 seconds", "Wrote 12 import jobs"]
     assert now["unsupported"] == {} and now["letter_to_copy"].endswith("Kind regards,\nLina Berg")
-    sent = str(claude.asked)
-    assert len(claude.asked) == 1 and "Nordlys AS" in sent and "We need Kubernetes." in sent
+    sent = str(ai.asked)
+    assert len(ai.asked) == 1 and "Nordlys AS" in sent and "We need Kubernetes." in sent
     assert "Lina" not in sent and "lina.berg@example.com" not in sent
 
 
-def test_invented_claims_are_sent_back_once_then_replaced(ana, job, claude):
+def test_invented_claims_are_sent_back_once_then_replaced(ana, job, ai):
     cut = fact(ana, "Cut answer time from 9 to 2 seconds")
     number = [str(f.id) for f in facts(ana)].index(cut) + 1
-    claude.answers = [
+    ai.answers = [
         fakes.tailored(
             facts(ana),
             summary="Expert in Kafka.",
@@ -127,9 +125,10 @@ def test_invented_claims_are_sent_back_once_then_replaced(ana, job, claude):
         )
     ]
     now = prepare(ana, job)
-    assert len(claude.asked) == 2
-    again = claude.asked[1]["content"][0]["text"]
-    assert "Kafka" in again and f'"bullet {number}": ["45"]' in again and cut not in again
+    assert len(ai.asked) == 2
+    again = ai.asked[1]
+    assert "Kafka" in again["previous_answer"] and f'"bullet {number}": ["45"]' in again["unsupported"]
+    assert cut not in str(again) and "previous_answer" not in ai.asked[0]
     assert now["draft"]["summary"] == now["summary"]
     texts = {b["text"] for b in now["draft"]["bullets"]}
     assert texts == {"Cut answer time from 9 to 2 seconds", "Wrote import jobs for 12 sources"}  # no job left empty
@@ -144,8 +143,8 @@ def test_a_skill_from_another_job_is_not_moved(ana, job):
     assert now["unsupported"] == {f"bullet_{other}": ["FastAPI"]}
 
 
-def test_ids_that_do_not_exist_are_dropped(ana, job, claude):
-    claude.answers = [
+def test_ids_that_do_not_exist_are_dropped(ana, job, ai):
+    ai.answers = [
         fakes.tailored(facts(ana), headline_id=999, skill_ids=[999], bullets=[{"fact_id": 999, "text": "Ran Acme."}])
     ]
     draft = prepare(ana, job)["draft"]
@@ -156,36 +155,36 @@ def test_ids_that_do_not_exist_are_dropped(ana, job, claude):
 @pytest.mark.parametrize(
     ("error", "problem"),
     [
-        (TypeError("authentication"), "unavailable"),
-        (anthropic.APITimeoutError(request=httpx.Request("POST", "http://x")), "unavailable"),
+        (fakes.OFF, "unavailable"),
+        (fakes.NEVER, "unavailable"),
         ({"wrong": 1}, "failed"),
     ],
     ids=["off", "slow", "wrong"],
 )
-def test_without_ai_the_cv_is_used_as_it_is(ana, job, claude, error, problem):
-    claude.answers = [error]
+def test_without_ai_the_cv_is_used_as_it_is(ana, job, ai, error, problem):
+    ai.answers = [error]
     now = prepare(ana, job)
     assert (now["problem"], now["by_ai"], now["draft"]["letter"], now["unsupported"]) == (problem, False, "", {})
     assert file(ana, job, "cv.docx").status_code == 200
     assert code(file(ana, job, "letter.docx")) == "not_ready"
 
 
-def test_three_a_month_then_the_plain_cv(ana, add, claude):
+def test_three_a_month_then_the_plain_cv(ana, add, ai):
     jobs = add(*({"company": f"Acme {n}"} for n in "abcd"))
-    claude.answers = [fakes.tailored(facts(ana), letter="I build assistants.")]
+    ai.answers = [fakes.tailored(facts(ana), letter="I build assistants.")]
     left = [prepare(ana, j)["left_this_month"] for j in jobs[:3]]
     assert left == [2, 1, 0]
     now = prepare(ana, jobs[3])
-    assert (now["problem"], now["by_ai"], len(claude.asked)) == ("month_limit", False, 3)
+    assert (now["problem"], now["by_ai"], len(ai.asked)) == ("month_limit", False, 3)
     assert prepare(ana, jobs[0])["by_ai"]  # trying again never replaces a good text with the plain CV
     with db.session() as s:
         s.execute(update(LlmUsage).values(at=db.now() - timedelta(days=32)))
     assert get(ana, jobs[0])["left_this_month"] == 3
 
 
-def test_the_money_limit_also_gives_the_plain_cv(ana, job, claude, monkeypatch):
-    monkeypatch.setattr(get_settings(), "ai_person_monthly_usd", 0.1)
-    assert prepare(ana, job)["problem"] == "person_limit" and claude.asked == []
+def test_the_money_limit_also_gives_the_plain_cv(ana, job, ai, monkeypatch):
+    monkeypatch.setattr(get_settings(), "ai_person_monthly_tokens", 10_000)
+    assert prepare(ana, job)["problem"] == "person_limit" and ai.asked == []
 
 
 def test_what_can_not_be_prepared(ana, job, browser):
@@ -197,29 +196,29 @@ def test_what_can_not_be_prepared(ana, job, browser):
     assert code(ana.post(f"/api/applications/{job}/prepare")) == "job_closed"
 
 
-def test_someone_without_a_job_yet_gets_a_cv(browser, job, claude):
-    claude.answers = [fakes.answer(roles=[], headline="", summary="")]
+def test_someone_without_a_job_yet_gets_a_cv(browser, job, ai):
+    ai.answers = [fakes.answer(roles=[], headline="", summary="")]
     bob = browser("bob@example.com")
     bob.post("/api/guide/text", json={"text": fakes.CV})
     bob.post("/api/guide/confirm")
-    claude.answers = [TypeError("off")]
+    ai.answers = [fakes.OFF]
     now = prepare(bob, job)
     assert now["draft"]["headline_id"] == "" and not now["outdated"]
     assert file(bob, job, "cv.docx").status_code == 200
 
 
-def test_a_new_cv_makes_the_texts_outdated(ana, job, claude):
-    claude.answers = [TypeError("off")]
+def test_a_new_cv_makes_the_texts_outdated(ana, job, ai):
+    ai.answers = [fakes.OFF]
     prepare(ana, job)
-    claude.answers = [fakes.answer()]
+    ai.answers = [fakes.answer()]
     ana.post("/api/guide/text", json={"text": fakes.CV})
     ana.post("/api/guide/confirm")
     assert get(ana, job)["outdated"] and code(file(ana, job, "cv.docx")) == "not_ready"
-    claude.answers = [TypeError("off")]
+    ai.answers = [fakes.OFF]
     assert not prepare(ana, job)["outdated"]
 
 
-def test_deleting_while_it_is_written(ana, job, claude):
+def test_deleting_while_it_is_written(ana, job, ai):
     ana.post(f"/api/applications/{job}/prepare")
     ana.delete(f"/api/applications/{job}")
     assert queue.run_next() and ana.get(f"/api/applications/{job}").status_code == 404
@@ -234,8 +233,8 @@ def test_scoring_does_not_hold_up_an_application(ana, job):
 # ---------- editing and files ----------
 
 
-def test_a_claim_of_their_own_must_be_confirmed(ana, job, claude):
-    claude.answers = [fakes.tailored(facts(ana))]
+def test_a_claim_of_their_own_must_be_confirmed(ana, job, ai):
+    ai.answers = [fakes.tailored(facts(ana))]
     prepare(ana, job)
     assert change(ana, job, letter="I use Kafka.")["unsupported"] == {"letter": ["Kafka"]}
     assert code(file(ana, job, "letter.docx")) == "unsupported"
@@ -256,8 +255,8 @@ def test_lines_can_be_left_out_and_foreign_ids_are_ignored(ana, job, browser):
     assert "AI Engineer\tMar 2021 – Present" in text and "Nordlys AS" in text
 
 
-def test_letter_file(ana, job, claude):
-    claude.answers = [fakes.tailored(facts(ana))]
+def test_letter_file(ana, job, ai):
+    ai.answers = [fakes.tailored(facts(ana))]
     prepare(ana, job)
     change(ana, job, letter="One\x0b <b>\n \nHello")
     response = file(ana, job, "letter.docx")
@@ -337,14 +336,14 @@ def reply(number, *values, sources=()):
 
 
 @pytest.fixture
-def ask(ana, job, boards, claude):
+def ask(ana, job, boards, ai):
     """Prepare for a Greenhouse form with these questions and return {label: (values, status)}."""
     with db.session() as s:
         s.execute(update(Feed).values(source="greenhouse"))
 
     def run(items: list[tuple], replies: list[dict]) -> dict:
         boards.answers[GREENHOUSE] = form(*items)
-        claude.answers = [fakes.tailored(facts(ana)), {"answers": replies}]
+        ai.answers = [fakes.tailored(facts(ana)), {"answers": replies}]
         return {q["label"]: (q["values"], q["status"]) for q in prepare(ana, job)["questions"]}
 
     return run
@@ -377,14 +376,14 @@ def test_visa_and_salary_need_a_saved_answer(ask, ana):
     assert list(result.values()) == [([], "missing"), (["60000 EUR"], "ready")]
 
 
-def test_personal_and_legal_questions_never_reach_claude(ask, ana, job, claude):
+def test_personal_and_legal_questions_never_reach_the_ai(ask, ana, job, ai):
     items = [
         ("What is your gender?", SELECT, ["Male", "Female"]),
         ("Do you agree to our privacy policy?", SELECT, ["Yes"]),
         ("Why us?", "textarea", []),
     ]
     ask(items, [reply(1, "I build assistants.", sources=[number(ana, "Python, C#")])])
-    sent = str(claude.asked)
+    sent = str(ai.asked)
     assert "Why us?" in sent and "gender" not in sent and "privacy policy" not in sent
     found = get(ana, job)["questions"]
     assert [q["personal"] for q in found] == [True, True, False]
@@ -398,18 +397,18 @@ def test_an_answer_with_an_unsupported_claim_must_be_checked(ask, ana):
     assert result == {"Why us?": (["I ran Kafka."], "check")}
 
 
-def test_a_form_that_can_not_be_read_stops_nothing(ana, job, boards, claude):
+def test_a_form_that_can_not_be_read_stops_nothing(ana, job, boards, ai):
     with db.session() as s:
         s.execute(update(Feed).values(source="greenhouse"))
     boards.answers[GREENHOUSE] = 500
-    claude.answers = [fakes.tailored(facts(ana))]
+    ai.answers = [fakes.tailored(facts(ana))]
     now = prepare(ana, job)
     assert (now["by_ai"], now["problem"], now["questions"]) == (True, "", [])
 
 
-def test_pasted_questions_and_remembered_answers(ana, add, claude):
+def test_pasted_questions_and_remembered_answers(ana, add, ai):
     first, second = add({}, {})
-    claude.answers = [TypeError("off")]
+    ai.answers = [fakes.OFF]
     prepare(ana, first)
     ana.post(f"/api/applications/{first}/questions", json={"text": "Favourite editor?\n\nFavourite editor?\nWhy us?"})
     editor, why = get(ana, first)["questions"]
@@ -420,22 +419,22 @@ def test_pasted_questions_and_remembered_answers(ana, add, claude):
     assert get(ana, second)["questions"][0]["values"] == ["Rider"]
     assert ana.get("/api/guide").json()["answers"] == {}  # our own two questions are still open
 
-    claude.answers = [{"answers": [reply(1, "I like it.", sources=[number(ana, "Python, C#")])]}]
+    ai.answers = [{"answers": [reply(1, "I like it.", sources=[number(ana, "Python, C#")])]}]
     assert ana.post(f"/api/applications/{first}/answers/ai").status_code == 202
     assert get(ana, first)["working"] == "answers"
     queue.run_next()
     assert [q["values"] for q in get(ana, first)["questions"]] == [["Rider"], ["I like it."]]
-    asked = claude.asked[-1]
-    assert "Rider" in asked["system"] and "Favourite editor" not in asked["content"][0]["text"]
+    asked = ai.asked[-1]
+    assert "Rider" in asked["saved_answers"] and "Favourite editor" not in asked["questions"]
 
 
-def test_questions_have_limits(ana, job, claude):
-    claude.answers = [TypeError("off")]
+def test_questions_have_limits(ana, job, ai):
+    ai.answers = [fakes.OFF]
     prepare(ana, job)
     ana.post(f"/api/applications/{job}/questions", json={"text": "\n".join(f"Question {n}?" for n in range(100))})
     assert len(get(ana, job)["questions"]) == questions.MAX_QUESTIONS
     with db.session() as s:
-        s.add_all(LlmUsage(user_id=ana.id, purpose="answers", model="x", cost_usd=0.01) for _ in range(10))
+        s.add_all(LlmUsage(user_id=ana.id, purpose="answers", tokens=100) for _ in range(10))
     assert code(ana.post(f"/api/applications/{job}/answers/ai")) == "answers_limit"
 
 
@@ -452,8 +451,8 @@ def past(**columns):
         s.execute(update(Application).values({k: db.now() - timedelta(minutes=1) for k in columns}))
 
 
-def test_from_the_employers_page_to_an_offer(ana, job, claude):
-    claude.answers = [TypeError("off")]
+def test_from_the_employers_page_to_an_offer(ana, job, ai):
+    ai.answers = [fakes.OFF]
     prepare(ana, job)
     assert overview(ana) == ([(job, "", "")], 1)
     act = lambda action: ana.post(f"/api/applications/{job}/reminder", json={"action": action})  # noqa: E731
@@ -478,19 +477,19 @@ def test_from_the_employers_page_to_an_offer(ana, job, claude):
     assert ana.put(f"/api/applications/{job}/stage", json={"stage": "x"}).status_code == 422
 
 
-def test_matches_know_about_applications(ana, job, claude):
+def test_matches_know_about_applications(ana, job, ai):
     ana.post("/api/matches/find")
     queue.run_next()
-    claude.answers = [TypeError("off")]
+    ai.answers = [fakes.OFF]
     prepare(ana, job)
     assert ana.get("/api/matches").json()["jobs"][0]["application"] == "prepared"
     ana.put(f"/api/applications/{job}/stage", json={"stage": "applied"})
     assert ana.get("/api/matches").json()["jobs"] == []
 
 
-def test_a_prepared_job_is_not_offered_again(ana, job, claude):
+def test_a_prepared_job_is_not_offered_again(ana, job, ai):
     assert ana.get("/api/matches/more").json()["total"] == 1
-    claude.answers = [TypeError("off")]
+    ai.answers = [fakes.OFF]
     prepare(ana, job)
     assert ana.get("/api/matches/more").json()["total"] == 0
 
@@ -522,8 +521,8 @@ def test_messages_leave_out_what_is_not_known():
     assert messages.visa_question(remote, []).startswith("Hi, I'm interested in the Dev role at Acme. Can this role")
 
 
-def test_applications_belong_to_one_person(ana, job, browser, claude):
-    claude.answers = [TypeError("off")]
+def test_applications_belong_to_one_person(ana, job, browser, ai):
+    ai.answers = [fakes.OFF]
     prepare(ana, job)
     bob = browser("bob@example.com")
     assert overview(bob) == ([], 0)
@@ -545,8 +544,8 @@ def test_applications_belong_to_one_person(ana, job, browser, claude):
     assert get(ana, job)["draft"]
 
 
-def test_everything_is_deleted_with_the_account(ana, job, claude, owner_engine):
-    claude.answers = [TypeError("off")]
+def test_everything_is_deleted_with_the_account(ana, job, ai, owner_engine):
+    ai.answers = [fakes.OFF]
     prepare(ana, job)
     assert fakes.my_data(ana)["applications"][0]["draft"]["summary"]
     ana.delete("/api/account")
