@@ -15,7 +15,7 @@ export const az: Documents = {
       "CV-nizdəki faktları. Bura adınız, telefon nömrəniz, işləriniz, təhsiliniz və bacarıqlarınız daxil ola bilər.",
       "Sonuncu yüklədiyiniz CV faylını, onu endirə və ya yenidən oxuda biləsiniz deyə. Yapışdırdığınız mətni, eləcə də sizin üçün hazırladığımız CV və məktub fayllarını saxlamırıq.",
       "Nə axtardığınızı, cavablarınızı, işlərə qoyduğunuz işarələri, balları, müraciətlərinizi, onların mətnlərini və tarixlərini.",
-      "AI köməyindən nə qədər istifadə etdiyinizi və bunun dəyərini.",
+      "AI köməyindən nə qədər istifadə etdiyinizi.",
       "Sui-istifadənin qarşısını almaq üçün IP ünvanınızdan və ya e-poçtunuzdan yaradılmış kodu, bir günə qədər. Ondan ünvanı geri oxumaq olmur.",
     ],
     [
@@ -29,17 +29,20 @@ export const az: Documents = {
     ],
     [
       "Bizim üçün kim işləyir",
-      "CV-nizi oxuyan, işləri müqayisə edən və mətnlər yazan AI-ı Simaizeer işlədir. O, mətnləri ABŞ-dakı OpenAI şirkətinin modelinə ötürür. CV-nizi hər dəfə oxutduğunuz zaman onlar CV-ni əlaqə məlumatları ilə birlikdə tam alır. Sonra faktlarınızı adınız, e-poçtunuz və telefon nömrəniz olmadan alırlar. Simaizeer bu mətnləri hər addımdan təxminən iki saat sonra silir. OpenAI sui-istifadəni yoxlamaq üçün onları adətən 30 günə qədər saxlayır və modellərini onlarla öyrətmir. Müqavilələrə Aİ-nin standart müqavilə şərtləri daxildir.",
-      "Microsoft Azure serverlərimizi işlədir və e-poçtlarımızı göndərir. Serverlər Avropa İttifaqındadır.",
+      "CV-nizi oxuyan, işləri müqayisə edən və mətnlər yazan AI-ı Simaizeer işlədir. O, mətnləri ABŞ-dakı OpenAI şirkətinin modelinə ötürür. CV-nizi hər dəfə oxutduğunuz zaman onlar CV-ni əlaqə məlumatları ilə birlikdə tam alır. Sonra faktlarınızı adınız, e-poçtunuz və telefon nömrəniz olmadan alırlar.",
+      "Simaizeer-in serverləri Avropa İttifaqında, məlumat bazası isə Birləşmiş Ərəb Əmirliklərindədir. O, bu mətnləri hər addımdan təxminən iki saat sonra silir, amma onlar ehtiyat nüsxələrində daha 7 günə qədər qala bilər. OpenAI sui-istifadəni yoxlamaq üçün onları adətən 30 günə qədər saxlayır və modellərini onlarla öyrətmir.",
+      "Microsoft Azure serverlərimizi və məlumat bazamızı Avropa İttifaqında işlədir.",
+      "E-poçtlarımızı ABŞ-dakı Twilio şirkətinin SendGrid xidməti göndərir. O, e-poçt ünvanınızı və məktubun mətnini, məsələn, giriş kodunuzu alır. Bunların çoxunu 37 günə qədər, bəzi çatdırılma qeydlərini isə adınız olmadan bir ilə qədər saxlayır.",
       "Cloudflare CV faylınızı Avropa İttifaqında saxlayır. Onu yalnız saytımız aça bilər, açıq keçid yoxdur.",
       "Google ilə daxil olmağı seçsəniz, Google kim olduğunuzu təsdiqləyir.",
+      "Avropa İttifaqından kənara çıxan məlumatları müqavilələrimizdəki Aİ-nin standart müqavilə şərtləri qoruyur.",
     ],
     [
       "Nə qədər saxlayırıq",
       "Siz onu və ya hesabınızı silənə qədər. İki il gəlməsəniz, hesabınızı silirik və 30 gün əvvəl sizə e-poçt göndəririk.",
       "CV faylınız siz onu siləndə, yeni CV yükləyəndə və ya hesabınızı siləndə silinir. Həmin an fayl anbarına çatmaq olmasa, fayl silinənə qədər cəhd edirik.",
       "Silinmiş məlumatlar ehtiyat nüsxələrimizdə daha 14 günə qədər qala bilər. CV faylları bu nüsxələrə daxil deyil.",
-      "Hesab silinəndən sonra yalnız AI istifadəsinin dəyəri qalır və onun sizinlə heç bir əlaqəsi olmur.",
+      "Hesab silinəndən sonra yalnız AI-dan nə qədər istifadə edildiyi qalır və bunun sizinlə heç bir əlaqəsi olmur.",
     ],
     [
       "Kukilər",

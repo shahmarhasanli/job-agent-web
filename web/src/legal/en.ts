@@ -16,7 +16,7 @@ export const en: Documents = {
       "The facts from your CV, which can include your name, phone number, work, education and skills.",
       "The CV file you uploaded last, so that you can download it or have it read again. We don't keep text that you paste, or the files of the CVs and letters we make for you.",
       "What you're looking for, your answers, your marks on jobs, the scores, and your applications with their texts and dates.",
-      "How much AI help you used and what it cost.",
+      "How much AI help you used.",
       "To stop abuse, a code made from your IP address or email, for up to one day. It can't be read back.",
     ],
     [
@@ -30,17 +30,20 @@ export const en: Documents = {
     ],
     [
       "Who works for us",
-      "Simaizeer runs the AI that reads your CV, compares jobs and writes texts. It passes them to a model from OpenAI in the USA. They get your whole CV each time you have it read, contact details included. Later they get your facts without your name, email and phone number. Simaizeer deletes these texts about two hours after each step. OpenAI usually keeps them for up to 30 days to check for abuse, and doesn't train its models with them. The contracts include the EU's standard contractual clauses.",
-      "Microsoft Azure runs our servers and sends our emails. The servers are in the European Union.",
+      "Simaizeer runs the AI that reads your CV, compares jobs and writes texts. It passes them to a model from OpenAI in the USA. They get your whole CV each time you have it read, contact details included. Later they get your facts without your name, email and phone number.",
+      "Simaizeer's servers are in the European Union and its database is in the United Arab Emirates. It deletes these texts about two hours after each step, but they can stay in its backups for up to 7 more days. OpenAI usually keeps them for up to 30 days to check for abuse, and doesn't train its models with them.",
+      "Microsoft Azure runs our servers and our database in the European Union.",
+      "SendGrid, a service of Twilio in the USA, sends our emails. It gets your email address and the text of the email, such as your sign-in code. It keeps most of this for up to 37 days, and some delivery records without your name for up to a year.",
       "Cloudflare stores your CV file in the European Union. Only our site can open it; there is no public link.",
       "Google confirms who you are, if you choose to sign in with Google.",
+      "Data that leaves the European Union is protected by the EU's standard contractual clauses in our contracts.",
     ],
     [
       "How long we keep it",
       "Until you delete it or your account. If you don't visit for two years, we delete your account, and we email you 30 days before.",
       "Your CV file is deleted when you delete it, upload a new one or delete your account. If the storage can't be reached at that moment, we keep trying until the file is gone.",
       "Deleted data can stay in our backups for up to 14 more days. CV files aren't part of these backups.",
-      "After an account is deleted, we keep only what its AI use cost, without any link to you.",
+      "After an account is deleted, we keep only how much AI it used, without any link to you.",
     ],
     [
       "Cookies",
