@@ -14,6 +14,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core import db
+from app.core.config import get_settings
 from app.core.crypto import keyed_hash
 from app.core.errors import AppError
 
@@ -44,8 +45,11 @@ def enforce(name: str, subject: str, limit: int, window: timedelta) -> None:
 
 
 def client_ip(request: Request) -> str:
-    # Behind a proxy, start uvicorn with --proxy-headers and --forwarded-allow-ips.
     host = request.client.host if request.client else "unknown"
+    if get_settings().production and (seen := request.headers.getlist("x-forwarded-for")):
+        # App Service adds the address it saw to the end, with its port. Visitors can write anything before that.
+        host = seen[-1].split(",")[-1].strip()
+        host = host[1:].split("]")[0] if host.startswith("[") else host.split(":")[0] if host.count(":") == 1 else host
     try:
         address = ip_address(host)
     except ValueError:

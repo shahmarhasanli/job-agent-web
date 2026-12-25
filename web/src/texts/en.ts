@@ -372,7 +372,7 @@ export const en = {
   error_no_profile: "Add your CV first. Then we can prepare applications.",
   error_unsupported: "Some words still need your OK.",
   error_not_ready: "This isn't ready yet. Please load the page again.",
-  error_pdf_failed: "The PDF couldn't be made. Please try the Word file.",
+  error_pdf_failed: "The PDF can't show some letters in this text. Please use the Word file.",
   error_answers_limit: "You've used this month's AI help for questions. Please answer the rest yourself.",
   error_not_found: "We couldn't find this. It may have been deleted.",
 

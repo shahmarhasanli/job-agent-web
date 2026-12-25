@@ -72,13 +72,14 @@ In development the worker runs inside the API. On a server it runs beside it: `u
 ## Applications
 
 AI writes 3 a month for each person. After that, or without AI, people get their CV as it is and can change
-it. Word and PDF files are made when someone downloads them and are never stored. PDFs need Chrome, Chromium or Edge
-on the computer that runs the API; without one, the Word file still works.
+it. Word and PDF files are made when someone downloads them and are never stored. The PDF font has
+Latin, Cyrillic and Greek letters. For a text with others, such as Arabic, people are asked to use the Word file.
 
 ## Before strangers use it
 
 `docs/launch.md` has the launch checklist, the server's setup, and how to make, test and restore a backup. After
 `npm --prefix web run build` the API also serves the pages, so a server needs no second program for them.
+`docs/server.md` says how to create the server on Azure and put a new version live.
 
 ## Settings
 
@@ -100,6 +101,5 @@ Environment variables. Development needs none; production refuses to start witho
 | `JOBWEB_SHAHAGENT_URL` | optional: another ShahAgent server than `https://core.simaizeer.org` |
 | `JOBWEB_R2_ACCOUNT_ID`, `JOBWEB_R2_BUCKET`, `JOBWEB_R2_ACCESS_KEY_ID`, `JOBWEB_R2_SECRET_ACCESS_KEY` | optional, all or none: keeps uploaded CVs in Cloudflare R2 |
 | `JOBWEB_GOOGLE_CLIENT_ID`, `JOBWEB_GOOGLE_CLIENT_SECRET` | optional: shows "Continue with Google" |
-| `JOBWEB_CHROME_PATH` | optional: Chrome or Chromium, when it isn't in a usual place |
 | `JOBWEB_RESTORE_DATABASE_URL` | optional: the server where `scripts.backup check` restores a copy |
 | `JOBWEB_POSTGRES_BIN` | optional, development: PostgreSQL's `bin` folder |

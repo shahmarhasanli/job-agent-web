@@ -5,7 +5,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, Response
 from sqlalchemy import delete
 
-from app.core import alerts, db, llm, queue
+from app.core import db, llm, queue
 from app.core.errors import AppError
 from app.core.ratelimit import enforce
 from app.features.applications import questions, service
@@ -121,9 +121,8 @@ def download(
     enforce("download", str(user.id), 100, DAY)
     try:
         name, content = service.file(user.id, job_id, document, form)
-    except PdfFailed as e:
-        alerts.failed("Making a PDF", e)
-        raise AppError(503, "pdf_failed") from None
+    except PdfFailed:
+        raise AppError(422, "pdf_failed") from None
     headers = {"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"}
     return Response(content, media_type=TYPES[form], headers=headers)
 

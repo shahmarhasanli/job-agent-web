@@ -374,7 +374,7 @@ export const az: Record<Text, string> = {
   error_no_profile: "Əvvəlcə CV-nizi əlavə edin. Sonra müraciət hazırlaya bilərik.",
   error_unsupported: "Bəzi sözləri hələ təsdiqləməlisiniz.",
   error_not_ready: "Bu hələ hazır deyil. Səhifəni yenidən yükləyin.",
-  error_pdf_failed: "PDF hazırlanmadı. Word faylını yoxlayın.",
+  error_pdf_failed: "PDF bu mətndəki bəzi hərfləri göstərə bilmir. Word faylından istifadə edin.",
   error_answers_limit: "Suallar üçün bu ayın AI köməyindən istifadə etmisiniz. Qalanlarını özünüz cavablandırın.",
   error_not_found: "Bunu tapa bilmədik. Silinmiş ola bilər.",
 

@@ -26,17 +26,19 @@
 
 ## Server
 
-- [ ] Linux server in an EU region, without Docker: a small HTTPS proxy (Caddy), the API, the worker and Chromium
-- [ ] Managed PostgreSQL in the same region, reachable only from that server, encrypted connection, 14 days of backups.
-      The privacy page promises 14 days.
-- [ ] API behind the proxy: `uvicorn app.main:app --host 127.0.0.1 --port 8010 --proxy-headers
-      --forwarded-allow-ips 127.0.0.1 --no-access-log`. Without the proxy headers every visitor counts as one address
-      and the limits lock everyone out. The access log would keep IP addresses, which the privacy page doesn't mention.
-- [ ] Worker as a second service: `python -m app.worker`. Both restart by themselves.
-- [ ] Secrets in the services' own protected settings, never in the project folder. `JOBWEB_OWNER_DATABASE_URL` only
-      for migrations and backups, not for the API or the worker.
-- [ ] Automatic security updates; sign-in to the server only with a key
-- [ ] Email domain set up (SPF, DKIM, DMARC), and a code arrives in Gmail and Outlook
+`docs/server.md` says how. The files are written, but have not run on a real server yet.
+
+- [x] Azure accepts the template, checked without creating anything
+- [ ] App and database created, every setting filled in, first version live
+- [ ] Domain and `www` connected with certificates
+- [ ] SendGrid: domain verified (SPF, DKIM, DMARC), a key that may only send mail, and a code arrives in Gmail and
+      Outlook. The links in it aren't rewritten.
+- [ ] SendGrid's plan allows enough emails a day for the visitors expected
+- [ ] Cloudflare R2: private bucket with the EU jurisdiction, a key for only this bucket, and the four `JOBWEB_R2_*`
+      settings. A CV is stored, downloaded and gone after its account is deleted.
+- [ ] A visitor's real address reaches the limits, and an invented `X-Forwarded-For` header doesn't change it
+- [ ] The log on the server has no visitors' addresses, CVs or emails
+- [ ] The worker restarts after it is stopped on the server
 - [ ] A monitor outside the server asks `/api/health` every few minutes and tells the owner. An alert email can't be
       sent when the server itself is down.
 - [ ] ShahAgent workspace: model set, "Help improve the AI model" off, the five workflows saved, a key with a monthly
@@ -53,16 +55,21 @@
 - [x] Owner's page with counts and AI use only
 - [x] Unused accounts get an email and are deleted after two years
 - [x] Backup and restore test on the development database
-- [x] No known security problems in the libraries (`uvx pip-audit`, `npm audit`)
+- [x] No known security problem in the libraries that can reach the site (`uvx pip-audit`, `npm audit`). On 2026-12-25
+      Pillow had one without a fix (CVE-2026-137940), in calculations with images. The site never opens an image.
 
 ## On the server, before opening
 
 - [ ] The whole start on a real phone, in both languages, with the real AI
 - [ ] `uv run python -m evals.check --tokens 400000` passes
-- [ ] Restore test against the real database service
+- [ ] Restore test against the real database service: restore it to a second server, point the site there for a moment,
+      then delete the second one
 - [ ] Break something on purpose and check that the alert arrives
 
 # Backups
+
+Azure keeps 14 days of backups of the real database by itself; `server.md` says how to restore one. The commands below
+make a copy of a database this computer can reach, such as the one for development.
 
 ```powershell
 uv run python -m scripts.backup make backups
@@ -75,6 +82,6 @@ it encrypted, and delete it after 14 days.
 
 After a real restore:
 
-1. Run `uv run alembic upgrade head`.
+1. Run `uv run alembic upgrade head`. The server does this at its start.
 2. Accounts deleted after the copy was made are back. Delete them again before the site opens.
 3. Run `check` on a new copy.

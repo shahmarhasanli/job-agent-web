@@ -1,10 +1,8 @@
 """Write the CV and the letter as Word and PDF files."""
 
-import os
-import shutil
-import subprocess
-import tempfile
 import threading
+import unicodedata
+from functools import cache
 from html import escape
 from io import BytesIO
 from pathlib import Path
@@ -13,19 +11,19 @@ from docx import Document
 from docx.enum.text import WD_TAB_ALIGNMENT
 from docx.oxml.ns import qn
 from docx.shared import Mm, Pt, RGBColor
+from reportlab.lib.colors import HexColor
+from reportlab.lib.enums import TA_RIGHT
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.lib.units import mm
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.platypus import BaseDocTemplate, Flowable, Frame, PageTemplate, Paragraph, Table
 
-from app.core.config import get_settings
 from app.features.applications.tailor import Cv, Entry, paragraphs
 
 DARK, BLUE, GREY = "222222", "1F3A5F", "595959"
 GREETING, CLOSING = "Dear Hiring Team,", "Kind regards,"
-CHROME = (
-    "C:/Program Files/Google/Chrome/Application/chrome.exe",
-    "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe",
-    "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
-)
-NAMES = ("chromium", "chromium-browser", "google-chrome")
-_turns = threading.Semaphore(2)  # each Chrome needs a lot of memory
 
 
 class PdfFailed(Exception):
@@ -151,121 +149,129 @@ def letter_docx(cv: Cv, letter: str) -> bytes:
 
 # ---------- PDF ----------
 
-CSS = f"""
-@page {{ size: A4; margin: 17mm 20mm; }}
-body {{ font: 10pt/1.25 Calibri, Carlito, Arial, sans-serif; color: #{DARK}; margin: 0; }}
-p, ul, h1, h2, h3, h4 {{ margin: 0; }}
-p {{ margin-bottom: 3pt; }}
-h1 {{ font-size: 24pt; color: #{BLUE}; line-height: 1.15; }}
-h2 {{ font-size: 12.5pt; color: #{BLUE}; margin: 11pt 0 4pt; }}
-h3 {{ font-size: 11.5pt; margin-top: 8pt; }}
-h4 {{ font-size: 10pt; color: #{BLUE}; margin: 5pt 0 1pt; }}
-h2, h3, h4, .org {{ break-after: avoid; }}
-li {{ margin-bottom: 1.5pt; break-inside: avoid; }}
-ul {{ padding-left: 14pt; }}
-.dated {{ display: flex; justify-content: space-between; gap: 12pt; }}
-.dates {{ font-weight: normal; white-space: nowrap; color: #{GREY}; }}
-.org, .tag {{ color: #{GREY}; }}
-.title {{ font-size: 13pt; font-weight: bold; }}
-.letter {{ font-size: 11pt; margin-top: 24pt; }}
-.letter p {{ margin-bottom: 9pt; }}
-"""
+FONTS = Path(__file__).with_name("fonts")
+NORMAL, BOLD = "JobAgentSans", "JobAgentSans-Bold"
+WIDTH = A4[0] - 40 * mm
+# The font lacks these, and each has a plain way to write it.
+PLAIN = str.maketrans({"→": "->", "≥": ">=", "≤": "<=", "≈": "~", "\u2010": "-", "\u2011": "-", "₼": "AZN"})
+_one_at_a_time = threading.Lock()  # ReportLab's fonts are shared; a page takes milliseconds
 
 
-def _p(text: str, css: str = "") -> str:
-    return f'<p class="{css}">{escape(text)}</p>'
+@cache
+def _letters() -> frozenset[int]:
+    """Load the font once. The letters it has."""
+    for name, file in ((NORMAL, "Regular.ttf"), (BOLD, "Bold.ttf")):
+        pdfmetrics.registerFont(TTFont(name, FONTS / file))
+    pdfmetrics.registerFontFamily(NORMAL, normal=NORMAL, bold=BOLD, italic=NORMAL, boldItalic=BOLD)
+    return frozenset(pdfmetrics.getFont(NORMAL).face.charToGlyph)
 
 
-def _entry_html(entry: Entry, tag: str) -> str:
-    # Not a float: a PDF stores floats first, and CV readers would lose which dates belong to which job.
-    dates = f'<span class="dates">{escape(entry.dates)}</span>' if entry.dates else ""
-    parts = [f'<{tag} class="dated"><span>{escape(entry.title)}</span>{dates}</{tag}>']
-    if entry.organization:
-        parts.append(_p(entry.organization, "org"))
-    if entry.bullets:
-        parts.append("<ul>" + "".join(f"<li>{escape(b)}</li>" for b in entry.bullets) + "</ul>")
-    parts += [f"<p><b>Technologies:</b> {escape(t)}</p>" for t in entry.technologies]
-    return "".join(parts + [_entry_html(p, "h4") for p in entry.projects])
+def _shown(text: str) -> str:
+    """The text in letters the font has. Icons are left out; a missing letter must never become an empty box."""
+    letters, out = _letters(), []
+    for letter in unicodedata.normalize("NFC", text).translate(PLAIN):
+        if ord(letter) in letters:
+            out.append(letter)
+            continue
+        simple = unicodedata.normalize("NFKC", letter)  # such as a wide letter, or two letters joined into one
+        if all(ord(c) in letters for c in simple):
+            out.append(simple)
+        elif unicodedata.category(letter) not in ("So", "Sk", "Cf", "Mn") or unicodedata.combining(letter):
+            raise PdfFailed("The font lacks a letter")
+    return "".join(out)
 
 
-def _header_html(cv: Cv) -> str:
-    lines = [_p(h, "tag" if i else "title") for i, h in enumerate(cv.headlines)]
-    lines += [_p(" · ".join(line)) for line in (cv.contacts, cv.links) if line]
-    return f"<h1>{escape(cv.name)}</h1>" + "".join(lines)
+def _style(
+    size: float, *, bold: bool = False, color: str = DARK, before: float = 0, after: float = 3, keep: int = 0, **more
+):
+    font = BOLD if bold else NORMAL
+    return ParagraphStyle(
+        "", fontName=font, fontSize=size, leading=size * 1.25, textColor=HexColor(f"#{color}"),
+        spaceBefore=before, spaceAfter=after, keepWithNext=keep, **more,
+    )  # fmt: skip
 
 
-def _page(title: str, body: str) -> str:
-    # Nothing in the page may load or run anything.
-    policy = "default-src 'none'; style-src 'unsafe-inline'"
-    return (
-        f'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{escape(title)}</title>'
-        f'<meta http-equiv="Content-Security-Policy" content="{policy}"><style>{CSS}</style></head>'
-        f"<body>{body}</body></html>"
+TEXT = _style(10)
+NAME = _style(24, bold=True, color=BLUE, after=2)
+HEADLINE, TAG = _style(13, bold=True), _style(10, color=GREY)
+HEADING = _style(12.5, bold=True, color=BLUE, before=11, after=4, keep=1)
+ENTRY = _style(11.5, bold=True, before=8, after=1, keep=1)
+PROJECT = _style(10, bold=True, color=BLUE, before=5, after=1, keep=1)
+ORGANIZATION = _style(10, color=GREY, keep=1)
+BULLET = _style(10, after=1.5, leftIndent=14, bulletIndent=4, bulletFontName=NORMAL, bulletFontSize=10)
+LETTER, FIRST = _style(11, after=9), _style(11, before=24, after=9)
+SIGNED = _style(11, after=0)
+
+
+def _p(text: str, style: ParagraphStyle = TEXT, *, label: str = "", bullet: bool = False) -> Paragraph:
+    # Escaped, because ReportLab reads tags in a paragraph.
+    bold = f"<b>{escape(_shown(label))}:</b> " if label else ""
+    return Paragraph(bold + escape(_shown(text)), style, bulletText="•" if bullet else None)
+
+
+def _dated(entry: Entry, style: ParagraphStyle) -> Flowable:
+    """The title with its dates at the right. Stored in this order, because CV readers go by it."""
+    if not entry.dates:
+        return _p(entry.title, style)
+    right = ParagraphStyle(
+        "", TEXT, alignment=TA_RIGHT, textColor=HexColor(f"#{GREY}"), leading=style.leading, spaceAfter=0
     )
+    dates = _p(entry.dates, right)
+    width = min(pdfmetrics.stringWidth(_shown(entry.dates), NORMAL, right.fontSize) + 1, WIDTH / 2)
+    row = Table([[_p(entry.title, style), dates]], [WIDTH - width - 12, width + 12])
+    row.setStyle(
+        [(f"{side}PADDING", (0, 0), (-1, -1), 0) for side in ("LEFT", "RIGHT", "TOP", "BOTTOM")]
+        + [("VALIGN", (0, 0), (-1, -1), "TOP")]
+    )
+    row.spaceBefore, row.spaceAfter, row.keepWithNext = style.spaceBefore, style.spaceAfter, style.keepWithNext
+    return row
 
 
-def cv_html(cv: Cv) -> str:
-    parts = [_header_html(cv)]
-    if cv.summary:
-        parts += ["<h2>PROFILE</h2>", *map(_p, cv.summary)]
-    for heading, entries in (("EXPERIENCE", cv.experience), ("SELECTED PROJECTS", cv.projects)):
-        if entries:
-            parts += [f"<h2>{heading}</h2>", *(_entry_html(e, "h3") for e in entries)]
-    if cv.skills:
-        parts += [
-            "<h2>SKILLS</h2>",
-            *(f"<p>{f'<b>{escape(k)}:</b> ' if k else ''}{escape(v)}</p>" for k, v in cv.skills),
-        ]
-    if cv.education:
-        parts += ["<h2>EDUCATION</h2>", *(_entry_html(e, "p") for e in cv.education)]
-    for label, texts in cv.other.items():
-        parts += [f"<h2>{escape(label or 'OTHER')}</h2>", *map(_p, texts)]
-    return _page(f"{cv.name} CV", "".join(parts))
+def _entry_pdf(entry: Entry, style: ParagraphStyle) -> list[Flowable]:
+    parts = [_dated(entry, style)]
+    if entry.organization:
+        parts.append(_p(entry.organization, ORGANIZATION))
+    parts += [_p(bullet, BULLET, bullet=True) for bullet in entry.bullets]
+    parts += [_p(technologies, label="Technologies") for technologies in entry.technologies]
+    for project in entry.projects:
+        parts += _entry_pdf(project, PROJECT)
+    return parts
 
 
-def letter_html(cv: Cv, letter: str) -> str:
-    body = "".join(map(_p, [GREETING, *paragraphs(letter)]))
-    closing = f"<p>{CLOSING}<br>{escape(cv.name)}</p>"
-    return _page(f"{cv.name} cover letter", f'{_header_html(cv)}<div class="letter">{body}{closing}</div>')
+def _header_pdf(cv: Cv) -> list[Flowable]:
+    lines = [_p(headline, TAG if i else HEADLINE) for i, headline in enumerate(cv.headlines)]
+    return [_p(cv.name, NAME), *lines, *(_p(" · ".join(line)) for line in (cv.contacts, cv.links) if line)]
 
 
-def find_chrome() -> str | None:
-    found = [get_settings().chrome_path, *CHROME, *(shutil.which(n) or "" for n in NAMES)]
-    return next((c for c in found if c and Path(c).exists()), None)
+def _pdf(cv: Cv, title: str, parts: list[Flowable]) -> bytes:
+    out = BytesIO()
+    margins = {"leftMargin": 20 * mm, "rightMargin": 20 * mm, "topMargin": 17 * mm, "bottomMargin": 17 * mm}
+    page = BaseDocTemplate(out, pagesize=A4, title=f"{cv.name} {title}", author=cv.name, lang="en", **margins)
+    no_padding = dict.fromkeys(("leftPadding", "rightPadding", "topPadding", "bottomPadding"), 0)
+    frame = Frame(page.leftMargin, page.bottomMargin, page.width, page.height, **no_padding)
+    page.addPageTemplates(PageTemplate(frames=[frame]))
+    page.build(parts)
+    return out.getvalue()
 
 
-def html_to_pdf(html: str) -> bytes:
-    """Print with Chrome in a throwaway browser profile, without network access or our secrets."""
-    chrome = find_chrome()
-    if chrome is None:
-        raise PdfFailed("Chrome was not found")
-    folder = Path(tempfile.mkdtemp(prefix="job-agent-web-"))
-    try:
-        page, pdf = folder / "page.html", folder / "page.pdf"
-        page.write_text(html, "utf8")
-        with _turns:
-            subprocess.run(
-                [
-                    chrome,
-                    "--headless=new",
-                    "--disable-gpu",
-                    "--no-first-run",
-                    "--disable-extensions",
-                    "--disable-background-networking",
-                    "--host-resolver-rules=MAP * ~NOTFOUND",
-                    f"--user-data-dir={folder / 'profile'}",
-                    "--no-pdf-header-footer",
-                    f"--print-to-pdf={pdf}",
-                    page.as_uri(),
-                ],
-                capture_output=True,
-                timeout=60,
-                env={k: v for k, v in os.environ.items() if not k.startswith(("JOBWEB_", "ANTHROPIC_"))},
-            )
-        if not pdf.exists():
-            raise PdfFailed("Chrome wrote no PDF")
-        return pdf.read_bytes()
-    except (OSError, subprocess.TimeoutExpired) as e:
-        raise PdfFailed(type(e).__name__) from e
-    finally:
-        shutil.rmtree(folder, ignore_errors=True)  # Chrome may hold a file a moment longer
+def cv_pdf(cv: Cv) -> bytes:
+    with _one_at_a_time:
+        parts = _header_pdf(cv)
+        if cv.summary:
+            parts += [_p("PROFILE", HEADING), *map(_p, cv.summary)]
+        for heading, entries in (("EXPERIENCE", cv.experience), ("SELECTED PROJECTS", cv.projects)):
+            if entries:
+                parts += [_p(heading, HEADING), *(part for e in entries for part in _entry_pdf(e, ENTRY))]
+        if cv.skills:
+            parts += [_p("SKILLS", HEADING), *(_p(text, label=label) for label, text in cv.skills)]
+        if cv.education:
+            parts += [_p("EDUCATION", HEADING), *(part for e in cv.education for part in _entry_pdf(e, TEXT))]
+        for label, texts in cv.other.items():
+            parts += [_p(label or "OTHER", HEADING), *map(_p, texts)]
+        return _pdf(cv, "CV", parts)
+
+
+def letter_pdf(cv: Cv, letter: str) -> bytes:
+    with _one_at_a_time:
+        parts = [*_header_pdf(cv), _p(GREETING, FIRST), *(_p(text, LETTER) for text in paragraphs(letter))]
+        return _pdf(cv, "cover letter", [*parts, _p(CLOSING, SIGNED), _p(cv.name, SIGNED)])

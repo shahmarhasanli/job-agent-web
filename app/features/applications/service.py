@@ -371,10 +371,10 @@ def file(user_id: uuid.UUID, job_id: int, document: str, form: str) -> tuple[str
         raise AppError(409, "not_ready")
     cv = tailor.build_cv(facts, draft)
     if document == "cv":
-        content = render.cv_docx(cv) if form == "docx" else render.html_to_pdf(render.cv_html(cv))
+        content = render.cv_docx(cv) if form == "docx" else render.cv_pdf(cv)
     elif form == "docx":
         content = render.letter_docx(cv, draft.letter)
     else:
-        content = render.html_to_pdf(render.letter_html(cv, draft.letter))
+        content = render.letter_pdf(cv, draft.letter)
     kind = "CV" if document == "cv" else "Cover-Letter"
     return f"{_slug(cv.name)}-{kind}-{_slug(job.company)}.{form}", content

@@ -1,0 +1,249 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2018-05-01/subscriptionDeploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "description": "Everything the site has on Azure, in one resource group of its own. Use it through scripts/server.py."
+  },
+  "parameters": {
+    "region": { "type": "string" },
+    "ownerEmail": { "type": "string", "metadata": {"description": "Gets the emails about the budget"} },
+    "databasePassword": { "type": "securestring" },
+    "monthlyBudget": { "type": "int", "defaultValue": 40, "metadata": {"description": "Only sends emails; Azure doesn't stop at it"} },
+    "budgetStart": { "type": "string", "metadata": {"description": "The first day of a month"} }
+  },
+  "variables": { "group": "jobweb", "name": "[concat('jobweb-', uniqueString(subscription().id, 'jobweb'))]" },
+  "resources": [
+    {
+      "type": "Microsoft.Resources/resourceGroups",
+      "apiVersion": "2024-03-01",
+      "name": "[variables('group')]",
+      "location": "[parameters('region')]"
+    },
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2024-03-01",
+      "name": "jobweb-resources",
+      "resourceGroup": "[variables('group')]",
+      "dependsOn": ["[variables('group')]"],
+      "properties": {
+        "mode": "Incremental",
+        "expressionEvaluationOptions": { "scope": "inner" },
+        "parameters": {
+          "region": { "value": "[parameters('region')]" },
+          "ownerEmail": { "value": "[parameters('ownerEmail')]" },
+          "databasePassword": { "value": "[parameters('databasePassword')]" },
+          "monthlyBudget": { "value": "[parameters('monthlyBudget')]" },
+          "budgetStart": { "value": "[parameters('budgetStart')]" },
+          "database": { "value": "[variables('name')]" },
+          "app": { "value": "[variables('name')]" }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "parameters": {
+            "region": { "type": "string" },
+            "ownerEmail": { "type": "string" },
+            "databasePassword": { "type": "securestring" },
+            "monthlyBudget": { "type": "int" },
+            "budgetStart": { "type": "string" },
+            "database": { "type": "string" },
+            "app": { "type": "string" }
+          },
+          "variables": { "zone": "jobweb.private.postgres.database.azure.com" },
+          "resources": [
+            {
+              "type": "Microsoft.Network/virtualNetworks",
+              "apiVersion": "2024-05-01",
+              "name": "jobweb",
+              "location": "[parameters('region')]",
+              "properties": {
+                "addressSpace": { "addressPrefixes": ["10.20.0.0/24"] },
+                "subnets": [
+                  {
+                    "name": "site",
+                    "properties": {
+                      "addressPrefix": "10.20.0.0/27",
+                      "delegations": [{"name": "site", "properties": {"serviceName": "Microsoft.Web/serverFarms"}}]
+                    }
+                  },
+                  {
+                    "name": "database",
+                    "properties": {
+                      "addressPrefix": "10.20.0.32/28",
+                      "serviceEndpoints": [{"service": "Microsoft.Storage"}],
+                      "delegations": [
+                        {
+                          "name": "database",
+                          "properties": { "serviceName": "Microsoft.DBforPostgreSQL/flexibleServers" }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "Microsoft.Network/privateDnsZones",
+              "apiVersion": "2020-06-01",
+              "name": "[variables('zone')]",
+              "location": "global"
+            },
+            {
+              "type": "Microsoft.Network/privateDnsZones/virtualNetworkLinks",
+              "apiVersion": "2020-06-01",
+              "name": "[concat(variables('zone'), '/jobweb')]",
+              "location": "global",
+              "dependsOn": [
+                "[resourceId('Microsoft.Network/privateDnsZones', variables('zone'))]",
+                "[resourceId('Microsoft.Network/virtualNetworks', 'jobweb')]"
+              ],
+              "properties": {
+                "registrationEnabled": false,
+                "virtualNetwork": { "id": "[resourceId('Microsoft.Network/virtualNetworks', 'jobweb')]" }
+              }
+            },
+            {
+              "type": "Microsoft.DBforPostgreSQL/flexibleServers",
+              "apiVersion": "2025-08-01",
+              "name": "[parameters('database')]",
+              "location": "[parameters('region')]",
+              "dependsOn": ["[resourceId('Microsoft.Network/privateDnsZones/virtualNetworkLinks', variables('zone'), 'jobweb')]"],
+              "sku": { "name": "Standard_B1ms", "tier": "Burstable" },
+              "properties": {
+                "version": "17",
+                "administratorLogin": "jobweb_owner",
+                "administratorLoginPassword": "[parameters('databasePassword')]",
+                "storage": { "storageSizeGB": 32, "autoGrow": "Disabled" },
+                "backup": { "backupRetentionDays": 14, "geoRedundantBackup": "Disabled" },
+                "network": {
+                  "delegatedSubnetResourceId": "[resourceId('Microsoft.Network/virtualNetworks/subnets', 'jobweb', 'database')]",
+                  "privateDnsZoneArmResourceId": "[resourceId('Microsoft.Network/privateDnsZones', variables('zone'))]"
+                }
+              }
+            },
+            {
+              "type": "Microsoft.DBforPostgreSQL/flexibleServers/databases",
+              "apiVersion": "2025-08-01",
+              "name": "[concat(parameters('database'), '/jobweb')]",
+              "dependsOn": ["[resourceId('Microsoft.DBforPostgreSQL/flexibleServers', parameters('database'))]"],
+              "properties": { "charset": "UTF8", "collation": "en_US.utf8" }
+            },
+            {
+              "type": "Microsoft.Authorization/locks",
+              "apiVersion": "2020-05-01",
+              "name": "keep-peoples-data",
+              "scope": "[concat('Microsoft.DBforPostgreSQL/flexibleServers/', parameters('database'))]",
+              "dependsOn": [
+                "[resourceId('Microsoft.DBforPostgreSQL/flexibleServers/databases', parameters('database'), 'jobweb')]"
+              ],
+              "properties": { "level": "CanNotDelete", "notes": "Deleting this server deletes everyone's data and its backups." }
+            },
+            {
+              "type": "Microsoft.Web/serverfarms",
+              "apiVersion": "2024-11-01",
+              "name": "jobweb",
+              "location": "[parameters('region')]",
+              "kind": "linux",
+              "sku": { "name": "B1", "capacity": 1 },
+              "properties": { "reserved": true }
+            },
+            {
+              "type": "Microsoft.Web/sites",
+              "apiVersion": "2024-11-01",
+              "name": "[parameters('app')]",
+              "location": "[parameters('region')]",
+              "kind": "app,linux",
+              "dependsOn": [
+                "[resourceId('Microsoft.Web/serverfarms', 'jobweb')]",
+                "[resourceId('Microsoft.Network/virtualNetworks', 'jobweb')]"
+              ],
+              "metadata": {
+                "description": "Its settings aren't here, because a deployment would then remove the ones the owner filled in."
+              },
+              "properties": {
+                "serverFarmId": "[resourceId('Microsoft.Web/serverfarms', 'jobweb')]",
+                "httpsOnly": true,
+                "clientAffinityEnabled": false,
+                "virtualNetworkSubnetId": "[resourceId('Microsoft.Network/virtualNetworks/subnets', 'jobweb', 'site')]",
+                "siteConfig": {
+                  "linuxFxVersion": "PYTHON|3.13",
+                  "appCommandLine": "bash deploy/start.sh",
+                  "alwaysOn": true,
+                  "healthCheckPath": "/api/health",
+                  "ftpsState": "Disabled",
+                  "minTlsVersion": "1.2",
+                  "scmMinTlsVersion": "1.2",
+                  "http20Enabled": true
+                }
+              }
+            },
+            {
+              "type": "Microsoft.Web/sites/basicPublishingCredentialsPolicies",
+              "apiVersion": "2024-11-01",
+              "name": "[concat(parameters('app'), '/ftp')]",
+              "dependsOn": ["[resourceId('Microsoft.Web/sites', parameters('app'))]"],
+              "properties": { "allow": false }
+            },
+            {
+              "type": "Microsoft.Web/sites/basicPublishingCredentialsPolicies",
+              "apiVersion": "2024-11-01",
+              "name": "[concat(parameters('app'), '/scm')]",
+              "dependsOn": ["[resourceId('Microsoft.Web/sites', parameters('app'))]"],
+              "properties": { "allow": false }
+            },
+            {
+              "type": "Microsoft.Web/sites/config",
+              "apiVersion": "2024-11-01",
+              "name": "[concat(parameters('app'), '/logs')]",
+              "dependsOn": ["[resourceId('Microsoft.Web/sites', parameters('app'))]"],
+              "properties": { "httpLogs": {"fileSystem": {"enabled": true, "retentionInDays": 30, "retentionInMb": 100}} }
+            },
+            {
+              "type": "Microsoft.Consumption/budgets",
+              "apiVersion": "2023-11-01",
+              "name": "jobweb",
+              "properties": {
+                "category": "Cost",
+                "amount": "[parameters('monthlyBudget')]",
+                "timeGrain": "Monthly",
+                "timePeriod": { "startDate": "[parameters('budgetStart')]" },
+                "notifications": {
+                  "most": {
+                    "enabled": true,
+                    "operator": "GreaterThan",
+                    "threshold": 80,
+                    "thresholdType": "Actual",
+                    "contactEmails": ["[parameters('ownerEmail')]"]
+                  },
+                  "expectedOver": {
+                    "enabled": true,
+                    "operator": "GreaterThan",
+                    "threshold": 100,
+                    "thresholdType": "Forecasted",
+                    "contactEmails": ["[parameters('ownerEmail')]"]
+                  }
+                }
+              }
+            }
+          ],
+          "outputs": {
+            "app": { "type": "string", "value": "[parameters('app')]" },
+            "host": {
+              "type": "string",
+              "value": "[reference(resourceId('Microsoft.Web/sites', parameters('app')), '2024-11-01').defaultHostName]"
+            },
+            "database": {
+              "type": "string",
+              "value": "[reference(resourceId('Microsoft.DBforPostgreSQL/flexibleServers', parameters('database')), '2025-08-01').fullyQualifiedDomainName]"
+            }
+          }
+        }
+      }
+    }
+  ],
+  "outputs": {
+    "app": { "type": "string", "value": "[reference('jobweb-resources').outputs.app.value]" },
+    "host": { "type": "string", "value": "[reference('jobweb-resources').outputs.host.value]" },
+    "database": { "type": "string", "value": "[reference('jobweb-resources').outputs.database.value]" }
+  }
+}

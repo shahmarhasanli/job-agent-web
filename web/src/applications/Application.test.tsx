@@ -154,7 +154,7 @@ test("a file is downloaded with its name, and trouble is explained", async () =>
   });
   const headers = { "Content-Disposition": "attachment; filename*=UTF-8''%C6%8Fli-CV.pdf" };
   answers["GET /files/cv.pdf"] = () => new Response("x", { headers });
-  answers["GET /files/letter.pdf"] = () => failed("pdf_failed", 503);
+  answers["GET /files/letter.pdf"] = () => failed("pdf_failed", 422);
   const user = open();
   await user.click(await button(en.app_cv_pdf));
   await waitFor(() => expect(names).toEqual(["Əli-CV.pdf"]));

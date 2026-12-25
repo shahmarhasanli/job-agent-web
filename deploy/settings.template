@@ -1,0 +1,22 @@
+# The site's settings on App Service. `scripts.server create` adds the ones that are missing and never changes the rest.
+# README.md explains each one. Fill the empty ones in on Azure, never here.
+JOBWEB_ADMIN_EMAIL=
+JOBWEB_OPERATOR_NAME=
+JOBWEB_OPERATOR_ADDRESS=
+JOBWEB_CONTACT_EMAIL=
+JOBWEB_LEGAL_REVIEWED_ON=
+JOBWEB_SHAHAGENT_KEY=
+JOBWEB_SMTP_HOST=smtp.sendgrid.net
+JOBWEB_SMTP_USER=apikey
+JOBWEB_SMTP_PASSWORD=
+JOBWEB_EMAIL_FROM=
+
+# Uploaded CVs: all four or none
+JOBWEB_R2_ACCOUNT_ID=
+JOBWEB_R2_BUCKET=
+JOBWEB_R2_ACCESS_KEY_ID=
+JOBWEB_R2_SECRET_ACCESS_KEY=
+
+# Optional
+JOBWEB_GOOGLE_CLIENT_ID=
+JOBWEB_GOOGLE_CLIENT_SECRET=
