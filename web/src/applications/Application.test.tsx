@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, expect, test, vi } from "vitest";
-import type { ApplicationState, Draft, FormQuestion } from "../api";
+import type { ApplicationState, Draft, Fact, FormQuestion } from "../api";
 import { LanguageProvider, TEXTS } from "../i18n";
 import { Application } from "./Application";
 import { Applications } from "./Applications";
@@ -53,6 +53,8 @@ beforeEach(() => {
       },
     ],
     unsupported: {},
+    english: "ready",
+    english_lines: [],
     letter_to_copy: "Dear Hiring Team,\n\nI build things.",
     questions: [],
     stage: "",
@@ -130,7 +132,9 @@ test("a change that wasn't saved stays on the page", async () => {
   await user.type(await screen.findByRole("textbox", { name: en.app_letter }), " More");
   await user.tab();
   await screen.findByRole("alert");
-  expect((screen.getByRole("textbox", { name: en.app_letter }) as HTMLTextAreaElement).value).toBe("I build things. More");
+  expect((screen.getByRole("textbox", { name: en.app_letter }) as HTMLTextAreaElement).value).toBe(
+    "I build things. More",
+  );
 });
 
 test("claims must be confirmed before downloading", async () => {
@@ -144,6 +148,54 @@ test("claims must be confirmed before downloading", async () => {
   await user.click(await button(en.app_claims_yes));
   await waitFor(() => expect(download.disabled).toBe(false));
   expect(calls).toEqual([["POST /approve", { words: ["Kafka"] }]]);
+});
+
+const mine = (id: string, text: string, english: string | null, change: Partial<Fact> = {}): Fact => ({
+  ...{ id, parent_id: null, kind: "role", label: "", text, organization: "", start: "", end: "", in_cv: true },
+  ...{ english: english === null ? null : { text: english, label: "", start: "", end: "" } },
+  ...{ english_ok: false, check_numbers: false, ...change },
+});
+const disabled = async (name: string) => ((await button(name)) as HTMLButtonElement).disabled;
+
+test("English lines must be confirmed before anything leaves the page", async () => {
+  state.english_lines = [mine("r", "Mühasib", "Accountant")];
+  answers["POST /api/profile/english/confirm"] = () => void (state = { ...state, english_lines: [] });
+  const user = open();
+  await screen.findByText("Accountant");
+  screen.getByText(en.app_english_first);
+  for (const name of [en.app_cv_pdf, en.app_letter_pdf]) expect(await disabled(name)).toBe(true);
+  const copies = screen.getAllByRole("button", { name: en.copy, hidden: true }) as HTMLButtonElement[];
+  expect(copies.map((b) => b.disabled)).toEqual([true, true]); // the letter and the visa question
+  await user.click(await button(en.check_ok));
+  await waitFor(() => expect(screen.queryByText("Accountant")).toBeNull());
+  for (const name of [en.app_cv_pdf, en.app_letter_pdf]) expect(await disabled(name)).toBe(false);
+  expect(calls).toEqual([["POST /api/profile/english/confirm", { ids: ["r"] }]]);
+});
+
+test("an English line can be corrected on the application page", async () => {
+  state.english_lines = [mine("r", "Mühasib", "Bookkeeper")];
+  answers["PUT /api/profile/facts/r/english"] = () => void (state = { ...state, english_lines: [] });
+  const user = open();
+  await user.click(await button(`${en.guide_edit}: Mühasib`));
+  expect(await disabled(en.check_ok)).toBe(true);
+  const field = screen.getByLabelText(en.fact_in_english.replace("{field}", en.fact_role));
+  await user.clear(field);
+  await user.type(field, "Accountant");
+  await user.click(await button(en.guide_save));
+  await waitFor(() => expect(screen.queryByText(en.app_english)).toBeNull());
+  expect(calls.at(-1)![1]).toEqual({ text: "Accountant", label: "", start: "", end: "" });
+});
+
+test("without an English version the CV can still be downloaded", async () => {
+  state = { ...state, english: "missing", english_lines: [mine("r", "Mühasib", null)] };
+  answers["POST /api/profile/english"] = () => void (state = { ...state, english: "working", english_lines: [] });
+  const user = open();
+  await screen.findByText(en.app_english_missing);
+  screen.getByText("Mühasib");
+  expect(await disabled(en.app_cv_pdf)).toBe(false);
+  await user.click(await button(en.error_retry));
+  await screen.findByText(en.app_english_working);
+  expect(await disabled(en.app_cv_pdf)).toBe(true);
 });
 
 test("a file is downloaded with its name, and trouble is explained", async () => {
@@ -164,7 +216,13 @@ test("a file is downloaded with its name, and trouble is explained", async () =>
 });
 
 test("without AI the CV is there as it is, with the reason", async () => {
-  state = { ...state, by_ai: false, problem: "month_limit", left_this_month: 0, draft: { ...state.draft!, letter: "" } };
+  state = {
+    ...state,
+    by_ai: false,
+    problem: "month_limit",
+    left_this_month: 0,
+    draft: { ...state.draft!, letter: "" },
+  };
   open();
   await screen.findByText(en.app_problem_month_limit);
   screen.getByText(en.app_cv_plain);
@@ -201,10 +259,18 @@ test("questions can be answered, checked and remembered", async () => {
 test("from opening the employer's page to applied", async () => {
   answers["POST /reminder"] = () => void (state = { ...state, opened_at: "2026-12-25T10:00:00Z" });
   answers["PUT /stage"] = () =>
-    void (state = { ...state, stage: "applied", applied_at: "2026-12-25T10:00:00Z", remind_at: "2099-01-04T10:00:00Z" });
+    void (state = {
+      ...state,
+      stage: "applied",
+      applied_at: "2026-12-25T10:00:00Z",
+      remind_at: "2099-01-04T10:00:00Z",
+    });
   const user = open();
   const link = await screen.findByRole("link", { name: en.app_open });
-  expect([link.getAttribute("href"), link.getAttribute("rel")]).toEqual(["https://example.com/7", "noopener noreferrer"]);
+  expect([link.getAttribute("href"), link.getAttribute("rel")]).toEqual([
+    "https://example.com/7",
+    "noopener noreferrer",
+  ]);
   link.addEventListener("click", (e) => e.preventDefault());
   await user.click(link);
   await user.click(await button(en.app_yes_applied));

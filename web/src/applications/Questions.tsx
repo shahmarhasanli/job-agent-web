@@ -7,7 +7,7 @@ import { TextBox } from "./TextBox";
 
 const MANY = 8; // options that still fit as buttons
 
-export function Questions({ state, act }: PartProps) {
+export function Questions({ state, unseen, act }: PartProps) {
   const { t } = useI18n();
   const id = useId();
   const [pasted, setPasted] = useState("");
@@ -25,6 +25,7 @@ export function Questions({ state, act }: PartProps) {
           key={q.key}
           question={q}
           disabled={working}
+          unseen={unseen}
           save={(values, remember) => void act(() => api.saveFormAnswer(state.job.id, q.key, values, remember))}
         />
       ))}
@@ -73,10 +74,12 @@ export function Questions({ state, act }: PartProps) {
 function Question({
   question: q,
   disabled,
+  unseen,
   save,
 }: {
   question: FormQuestion;
   disabled: boolean;
+  unseen: boolean;
   save: (values: string[], remember: boolean) => void;
 }) {
   const { t } = useI18n();
@@ -146,7 +149,7 @@ function Question({
       )}
       {answered && (
         <div className="row">
-          {q.options.length === 0 && q.status === "ready" && <Copy text={q.values[0]!} />}
+          {q.options.length === 0 && q.status === "ready" && <Copy text={q.values[0]!} disabled={unseen} />}
           <label className="tick">
             <input
               type="checkbox"

@@ -2,7 +2,7 @@ import { useI18n } from "../i18n";
 import { Claims, Downloads, type PartProps } from "./Application";
 import { TextBox } from "./TextBox";
 
-export function CvEditor({ state, save, settled, approve }: PartProps) {
+export function CvEditor({ state, unseen, save, settled, approve }: PartProps) {
   const { t } = useI18n();
   const draft = state.draft!;
   const shown = new Map(draft.bullets.map((b) => [b.fact_id, b.text]));
@@ -107,7 +107,8 @@ export function CvEditor({ state, save, settled, approve }: PartProps) {
           )}
         </div>
       </details>
-      <Downloads id={state.job.id} document="cv" blocked={claimed} settled={settled} />
+      {unseen && state.english !== "working" && <p className="hint">{t("app_english_first")}</p>}
+      <Downloads id={state.job.id} document="cv" blocked={claimed || unseen} settled={settled} />
     </section>
   );
 }

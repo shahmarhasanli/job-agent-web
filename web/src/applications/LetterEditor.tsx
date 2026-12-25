@@ -3,7 +3,7 @@ import { Copy } from "../parts";
 import { Claims, Downloads, type PartProps } from "./Application";
 import { TextBox } from "./TextBox";
 
-export function LetterEditor({ state, busy, save, settled, approve }: PartProps) {
+export function LetterEditor({ state, busy, unseen, save, settled, approve }: PartProps) {
   const { t } = useI18n();
   const { letter } = state.draft!;
   const words = state.unsupported.letter;
@@ -21,8 +21,8 @@ export function LetterEditor({ state, busy, save, settled, approve }: PartProps)
       <Claims words={words} approve={approve} />
       {letter && (
         <>
-          <Downloads id={state.job.id} document="letter" blocked={!!words} settled={settled} />
-          {!words && <Copy text={state.letter_to_copy} disabled={busy} />}
+          <Downloads id={state.job.id} document="letter" blocked={!!words || unseen} settled={settled} />
+          {!words && <Copy text={state.letter_to_copy} disabled={busy || unseen} />}
         </>
       )}
     </section>
