@@ -25,7 +25,8 @@ Facts:
 - Include every job, project, bullet, skill, school, certificate and language. Put text that fits nowhere else in
   `other`, with the CV's heading as the label.
 - Leave a field empty when the CV doesn't say it. Never guess a name, date, employer or skill.
-- Dates: copy them as written, such as "Mar 2021", and "Present" or the CV's own word for a current job.
+- Dates: only the date itself, as written, such as "Mar 2021" or "2020". For a current job, `end` is "Present" or the
+  CV's own word for it, and empty when the CV has no such word. Never put a verb or other part of a sentence there.
 - Jobs and schools: newest first. A project done inside a job goes under that job.
 - A few loose sentences instead of a CV are fine. Take the facts out of them in the person's words.
 
@@ -97,14 +98,15 @@ def _letters(text: str) -> str:
     return "".join(c for c in text if c.isalnum() or c in "+#")
 
 
-def appears(text: str, cv: str) -> bool:
-    """Whether the CV says this. Line breaks, columns and punctuation may differ."""
+def appears(text: str, cv: str, scattered: int = 5) -> bool:
+    """Whether the CV says this. Line breaks, columns and punctuation may differ. From `scattered` words on, they may
+    stand apart in the CV."""
     if _letters(text) in _letters(cv):
         return True
     # In a CV with columns, a long sentence can be cut by its neighbour. Then all its words must be there.
     words = re.findall(r"[^\W_][\w+#]*", unicodedata.normalize("NFKC", text).casefold())
     known = set(re.findall(r"[^\W_][\w+#]*", unicodedata.normalize("NFKC", cv).casefold()))
-    return len(words) >= 5 and set(words) <= known
+    return len(words) >= scattered and set(words) <= known
 
 
 def _flat(answer: ReadCv) -> list[ProfileFact]:
@@ -159,7 +161,9 @@ def _check(facts: list[ProfileFact], cv: CvText) -> None:
         # Technologies were a list in the answer and may be spread over the CV.
         parts = fact.text.split(", ") if fact.kind == FactKind.TECHNOLOGIES else [fact.text]
         parts += [p for p in (fact.organization, fact.start, fact.end) if p]
-        fact.in_cv = all(appears(p, cv.text) for p in parts)
+        # A narrow column of skills has a neighbour on every line, so even a short list is cut up.
+        scattered = 3 if fact.kind == FactKind.SKILLS else 5
+        fact.in_cv = all(appears(p, cv.text, scattered) for p in parts)
 
 
 def suggest(facts: list[ProfileFact], titles: list[str], skills: list[str]) -> Search:

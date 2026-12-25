@@ -28,6 +28,7 @@ log = logging.getLogger(__name__)
 AGAIN = "again"  # the purpose of a second try, so it doesn't count as another letter or score
 WAIT = 25  # seconds that ShahAgent may hold one request open; it allows 30
 LOST = 3  # requests in a row without an answer before giving up
+PAUSE = 3  # seconds before a second try when the AI provider couldn't be reached
 FRAME_TOKENS = 500  # what ShahAgent adds to our instructions
 ALERTS = (80, 50)  # percent of the site's month
 _LOCK = 710_001  # any fixed number: the PostgreSQL lock that makes limit checks take turns
@@ -214,6 +215,11 @@ def _tokens(run: dict) -> int | None:
     return tokens if isinstance(tokens, int) and tokens >= 0 else None
 
 
+def _unreached(run: dict) -> bool:
+    """ShahAgent couldn't reach the AI provider. Often this lasts only a moment."""
+    return run["status"] == "failed" and "be reached" in str(run.get("error") or "")
+
+
 def _output(workflow: Workflow, run: dict) -> object:
     if run["status"] == "completed":
         return run.get("output")
@@ -227,7 +233,7 @@ def _output(workflow: Workflow, run: dict) -> object:
             "AI tokens are used up", "ShahAgent's own monthly limit is reached. Until then, AI steps don't work."
         )
         raise LlmError(Problem.UNAVAILABLE)
-    if "be reached" in reason:
+    if _unreached(run):
         alerts.tell("AI doesn't answer", "ShahAgent can't reach the AI provider.")
         raise LlmError(Problem.UNAVAILABLE)
     alerts.tell(
@@ -246,15 +252,24 @@ def ask[T: BaseModel](user_id: uuid.UUID, purpose: str, workflow: Workflow[T], *
     words = workflow.full_instructions + workflow.prompt + "".join(sent.values())
     worst = len(words.encode()) // 2 + FRAME_TOKENS + workflow.max_tokens
     deadline = time.monotonic() + workflow.seconds
-    for attempt in (purpose, AGAIN):
+    attempt = purpose
+    for last in (False, True):
         usage_id = _reserve(user_id, attempt, worst)
         run = _run(workflow, sent, usage_id, deadline)
-        _settle(usage_id, _tokens(run))
+        tokens = _tokens(run)
+        _settle(usage_id, tokens)
         _alert()
+        late = time.monotonic() > deadline - workflow.seconds / 3  # too late for another try
+        if tokens != 0:
+            attempt = AGAIN  # after a free failure, the second try is the one that counts
+        if _unreached(run) and not last and not late:
+            log.warning("The AI provider couldn't be reached for %s", workflow.slug)
+            time.sleep(PAUSE)
+            continue
         answer = workflow.read(_output(workflow, run))
         if answer is not None:
             return answer
         log.warning("The answer of %s didn't fit", workflow.slug)
-        if time.monotonic() > deadline - workflow.seconds / 3:
-            break  # too late for another try
+        if late:
+            break
     raise LlmError(Problem.FAILED)

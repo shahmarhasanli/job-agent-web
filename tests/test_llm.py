@@ -216,8 +216,6 @@ def test_without_a_key_nothing_is_sent(ana, ai, monkeypatch):
 @pytest.mark.parametrize(
     ("error", "expected"),
     [
-        ("Answer: The AI provider could not be reached.", "unavailable"),
-        ("Answer: Neither the AI provider nor the step's fallback could be reached.", "unavailable"),
         ("Answer: The API key has used its monthly AI tokens.", "unavailable"),
         ("The result is longer than 200000 characters. PRIVATE", "failed"),
     ],
@@ -226,6 +224,37 @@ def test_failed_runs(ana, ai, caplog, error, expected):
     ai.answers = [fakes.failed(error, tokens=70)]
     assert problem(ana) == expected and len(ai.asked) == 1
     assert rows()[0].tokens == 70 and "PRIVATE" not in caplog.text
+
+
+OUTAGES = [
+    "Answer: The AI provider could not be reached.",
+    "Answer: Neither the AI provider nor the step's fallback could be reached.",
+]
+
+
+@pytest.mark.parametrize("error", OUTAGES)
+@pytest.mark.parametrize(("tokens", "second"), [(0, "test"), (70, llm.AGAIN)], ids=["free", "billed"])
+def test_a_short_outage_of_the_ai_gets_one_more_try(ana, ai, outbox, monkeypatch, error, tokens, second):
+    monkeypatch.setattr(get_settings(), "admin_email", "owner@example.com")
+    outbox.clear()
+    ai.answers = [fakes.failed(error, tokens), {"word": "yes"}]
+    assert ask(ana).word == "yes" and len(ai.asked) == 2 and ai.clock.now >= llm.PAUSE
+    assert [(r.purpose, r.tokens) for r in rows()] == [("test", tokens), (second, 3000)]  # one letter counts once
+    assert outbox == []  # nothing for the owner to do
+
+
+@pytest.mark.parametrize("error", OUTAGES)
+def test_a_long_outage_of_the_ai_is_told(ana, ai, outbox, monkeypatch, error):
+    monkeypatch.setattr(get_settings(), "admin_email", "owner@example.com")
+    outbox.clear()
+    ai.answers = [fakes.failed(error)]
+    assert problem(ana) == Problem.UNAVAILABLE and len(ai.asked) == 2
+    assert [r.tokens for r in rows()] == [0, 0] and len(outbox) == 1
+
+
+def test_an_outage_when_time_is_short_gets_no_second_try(ana, ai):
+    ai.answers, ai.seconds = [fakes.failed(OUTAGES[0])], ASK.seconds * 0.8
+    assert problem(ana) == Problem.UNAVAILABLE and len(ai.asked) == 1
 
 
 def test_an_older_shahagent_that_names_no_tokens_counts_as_the_most(ana, ai):
