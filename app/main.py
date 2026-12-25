@@ -1,10 +1,11 @@
 from contextlib import asynccontextmanager
 from datetime import date
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel
 
 from app.core import alerts, db, pages, worker_life
@@ -21,6 +22,7 @@ from app.features.matching.router import router as matching
 from app.features.profile.router import router as profile
 
 DIST = ROOT / "web" / "dist"
+VERSION = ROOT / "version.txt"  # a release writes it
 UPLOAD = "/api/guide/cv"
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
 MAX_BODY = 500_000  # the longest pasted CV and a little more
@@ -57,15 +59,18 @@ for router in (auth, google, account, guide, profile, matching, applications, ad
 
 @app.middleware("http")
 async def protect(request: Request, call_next):
+    api, settings = request.url.path.startswith("/api/"), get_settings()
+    if settings.production and not api and request.headers.get("host") != urlsplit(settings.public_url).netloc:
+        return RedirectResponse(settings.public_url + request.url.path, 308)  # www, or the server's own name
     # Browsers send Origin with every change that another site starts. The SameSite cookie is the first wall.
     origin = request.headers.get("origin")
-    if request.method not in SAFE_METHODS and origin and origin != get_settings().public_url:
+    if request.method not in SAFE_METHODS and origin and origin != settings.public_url:
         return JSONResponse({"detail": {"code": "wrong_site"}}, 403)
     if "transfer-encoding" in request.headers:  # a body without a size; browsers always send the size
         return JSONResponse({"detail": {"code": "invalid"}}, 411)
     if int(request.headers.get("content-length") or 0) > (MAX_FILE if request.url.path == UPLOAD else MAX_BODY):
         return JSONResponse({"detail": {"code": "file_too_big"}}, 413)
-    if request.url.path.startswith("/api/") and not flood.allows(client_ip(request)):
+    if api and not flood.allows(client_ip(request)):
         return JSONResponse({"detail": {"code": "too_many_tries"}}, 429, {"Retry-After": "60"})
     try:
         response = await call_next(request)
@@ -76,7 +81,7 @@ async def protect(request: Request, call_next):
         response = JSONResponse({"detail": {"code": "other"}}, 500)
     for name, value in HEADERS.items():
         response.headers.setdefault(name, value)
-    if get_settings().production:
+    if settings.production:
         response.headers["Strict-Transport-Security"] = "max-age=31536000"
     return response
 
@@ -98,13 +103,13 @@ class Site(BaseModel):
 
 
 @app.get("/api/health")
-def health() -> dict[str, bool]:
+def health() -> dict[str, bool | str]:
     """For a monitor outside: 503 when the worker stands still, 500 without the database."""
     with db.session() as s:
         working = worker_life.is_alive(s)
     if not working:
         raise AppError(503, "worker_silent")
-    return {"ok": True}
+    return {"ok": True, "version": VERSION.read_text().strip() if VERSION.exists() else "development"}
 
 
 @app.get("/api/site")

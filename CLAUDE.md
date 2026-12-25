@@ -39,7 +39,8 @@ In development, sign-in codes appear in the API's log instead of an email.
 - `app/features/matching/`: `ranking.py` sorts jobs for free, `scoring.py` has the AI judge the best ones,
   `service.py` holds the daily limits, `places.py` and `relocation.py` read locations and visa sentences.
 - `app/features/applications/`: `tailor.py` (CV and letter from confirmed facts), `verify.py` (finds claims the facts
-  don't support; English only), `questions.py` (the form's questions), `render.py` (Word, and PDF with an offline Chrome),
+  don't support; English only), `questions.py` (the form's questions), `render.py` (Word, and PDF with ReportLab and
+  the font in `fonts/`, made by `scripts/pdf_font.py`),
   `messages.py` (visa question, follow-up), `service.py` (steps, limits, reminders).
 - `app/features/admin/`: counts and AI use for the owner. `site_steps()` in migration 0005 counts across people.
 - `app/features/account/retention.py`: deletes expired codes and unused accounts.
@@ -47,7 +48,10 @@ In development, sign-in codes appear in the API's log instead of an email.
 - `evals/`: made-up CVs with what must be found in them. `tests/test_cvs.py` runs them without AI.
 - `workflows/`: the five AI workflows as ShahAgent saves them, made from the code, and the pinned `revisions.json`.
 - `migrations/security.py`: `owned()` or `shared()` must be called for every new table.
-- `docs/launch.md`: launch checklist, server setup, backups.
+- `docs/launch.md`: launch checklist, backups. `docs/server.md`: Azure and new versions.
+- `deploy/`: what is on Azure (`azure.json`), the settings, and `start.sh`, which runs at every start. `scripts/server.py`
+  uses it. `preview` and `logs` change nothing; `create` costs money, `domain` and `release` change the live site, so
+  ask before each.
 - `web/src/`: `texts/` (en, az), `i18n.tsx`, `api.ts` (calls), `parts.tsx` (shared parts), `guide/`, `matches/`,
   `applications/`, `legal/` (privacy, terms, AI), `pages/`.
 

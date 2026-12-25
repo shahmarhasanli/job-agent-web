@@ -15,3 +15,6 @@ web/dist/
 # database copies
 *.dump
 /backups/
+
+# your own values for scripts/server.py
+/deploy/site.json

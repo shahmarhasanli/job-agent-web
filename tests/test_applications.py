@@ -19,13 +19,6 @@ from tests import fakes
 GREENHOUSE = "boards-api.greenhouse.io"
 SOURCES = ["Built APIs in C# and .NET 8 for 12,000 users since 2019.", "Technologies: Redis, REST API"]
 SELECT = "multi_value_single_select"
-REAL_PDF = render.html_to_pdf
-
-
-@pytest.fixture(autouse=True)
-def pdf(monkeypatch):
-    """Tests don't start a browser, except the one that uses REAL_PDF."""
-    monkeypatch.setattr(render, "html_to_pdf", lambda html: b"%PDF " + html.encode())
 
 
 @pytest.fixture
@@ -263,28 +256,41 @@ def test_letter_file(ana, job, ai):
     assert response.headers["content-disposition"].endswith("Lina-Berg-Cover-Letter-Acme.docx")
     text = [p.text for p in Document(BytesIO(response.content)).paragraphs]
     assert text[-5:] == ["Dear Hiring Team,", "One <b>", "Hello", "Kind regards,", "Lina Berg"]
-    html = file(ana, job, "letter.pdf").content.decode()
-    assert "One &lt;b&gt;" in html and "<b>" not in html
+    assert "Dear Hiring Team, One <b> Hello Kind regards, Lina Berg" in pdf_text(file(ana, job, "letter.pdf").content)
 
 
-@pytest.mark.skipif(not render.find_chrome(), reason="needs Chrome or Edge")
+def pdf_text(data: bytes) -> str:
+    return " ".join(" ".join(p.extract_text() for p in PdfReader(BytesIO(data)).pages).split())
+
+
 def test_pdf_text_keeps_dates_next_to_their_job(ana):
     """Applicant systems read the PDF's text in the order it is stored."""
     mine = facts(ana)
-    data = REAL_PDF(render.cv_html(tailor.build_cv(mine, tailor.original(mine))))
-    text = " ".join("".join(p.extract_text() for p in PdfReader(BytesIO(data)).pages).split())
+    text = pdf_text(render.cv_pdf(tailor.build_cv(mine, tailor.original(mine))))
     places = [text.index(x) for x in ("Lina Berg", "Mar 2021 – Present", "Built a support", "2017 – 2021", "SKILLS")]
     assert places == sorted(places)
 
 
-def test_a_missing_chrome_is_explained(ana, job, monkeypatch):
+def test_a_pdf_never_loses_letters(ana, job):
+    names = "Əliyev İşığı Чехов Παπάς Nguyễn Łódź"
+    data = render.letter_pdf(tailor.Cv(name=names), f"{names} \u2705 kept 95 ≥ 90 → so")
+    assert f"{names} kept 95 >= 90 -> so" in pdf_text(data)
+    for lacking in ("مرحبا", "你好", "👩 ∑"):
+        with pytest.raises(render.PdfFailed):
+            render.letter_pdf(tailor.Cv(name="A"), lacking)
     prepare(ana, job)
+    change(ana, job, letter="你好")
+    assert code(file(ana, job, "letter.pdf")) == "pdf_failed" and file(ana, job, "letter.docx").status_code == 200
 
-    def fail(html):
-        raise render.PdfFailed("Chrome was not found")
 
-    monkeypatch.setattr(render, "html_to_pdf", fail)
-    assert code(file(ana, job, "cv.pdf")) == "pdf_failed" and file(ana, job, "cv.docx").status_code == 200
+def test_long_cvs_fit_on_pages_and_headings_stay_with_their_text():
+    long = "word " * 400
+    entry = tailor.Entry("Title " * 60, "Employer", "Mar 2021 – Present", ["Bullet"] * 9, ["Python"])
+    cv = tailor.Cv(name="N" * 300, links=["x" * 900], summary=[long], experience=[entry] * 12)
+    cv.projects = [tailor.Entry(long, long, "2020 " * 60, [long])]
+    pages = [p.extract_text().strip() for p in PdfReader(BytesIO(render.cv_pdf(cv))).pages]
+    assert len(pages) > 3 and not any(p.endswith(("Employer", "EXPERIENCE", "Present")) for p in pages)
+    assert "".join(pages).count("Bullet") == 12 * 9
 
 
 def test_every_kind_of_fact_is_placed_in_the_cv():

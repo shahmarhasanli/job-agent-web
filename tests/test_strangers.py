@@ -4,7 +4,7 @@ import re
 from datetime import timedelta
 
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 from sqlalchemy import make_url, select, text, update
 
@@ -54,6 +54,38 @@ def test_one_address_cannot_open_many_accounts(browser, monkeypatch):
 
     with db.session() as s, pytest.raises(ratelimit.AppError):
         service.user_for_email(s, "one-more@example.com", "testclient")
+
+
+@pytest.fixture
+def production(monkeypatch):
+    monkeypatch.setattr(get_settings(), "environment", "production")
+    monkeypatch.setattr(get_settings(), "public_url", "https://jobs.example")
+
+
+def test_visitors_cannot_choose_their_address(production):
+    def ip(*headers: str) -> str:
+        raw = [(b"x-forwarded-for", h.encode()) for h in headers]
+        return ratelimit.client_ip(Request({"type": "http", "headers": raw, "client": ("169.254.1.1", 1)}))
+
+    assert ip("192.0.2.7:51234") == ip("192.0.2.7") == ip("10.0.0.1, 192.0.2.7:1") == "192.0.2.7"
+    assert ip("10.0.0.1", "192.0.2.7:1") == "192.0.2.7"
+    assert ip("[2001:db8:1:2::9]:443") == ip("1.1.1.1, 2001:db8:1:2::1") == "2001:db8:1:2::/64"
+    assert ip() == "169.254.1.1"
+
+
+def test_the_header_means_nothing_without_the_server():
+    raw = [(b"x-forwarded-for", b"192.0.2.7")]
+    assert ratelimit.client_ip(Request({"type": "http", "headers": raw, "client": ("127.0.0.1", 1)})) == "127.0.0.1"
+
+
+def test_every_other_name_leads_to_the_site(production, browser):
+    client = browser()
+    for host in ("www.jobs.example", "jobweb-1.azurewebsites.net", "evil.example"):
+        response = client.get("/applications/5?x=1", headers={"host": host}, follow_redirects=False)
+        assert (response.status_code, response.headers["location"]) == (308, "https://jobs.example/applications/5")
+        # Azure asks for the health under the server's own name and doesn't follow redirects.
+        assert client.get("/api/health", headers={"host": host}, follow_redirects=False).status_code == 503
+    assert client.get("/", headers={"host": "jobs.example"}, follow_redirects=False).status_code != 308
 
 
 def test_ipv6_addresses_of_one_home_count_together():
@@ -154,7 +186,7 @@ def test_health_notices_a_silent_worker(browser):
     client = browser()
     assert client.get("/api/health").status_code == 503
     worker_life.beat()
-    assert client.get("/api/health").json() == {"ok": True}
+    assert client.get("/api/health").json() == {"ok": True, "version": "development"}
     with db.session() as s:
         s.get(worker_life.SiteSetting, worker_life.KEY).value = (db.now() - timedelta(minutes=6)).isoformat()
     assert client.get("/api/health").status_code == 503
