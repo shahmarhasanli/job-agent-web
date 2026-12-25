@@ -59,7 +59,9 @@ Limits are in tokens: a month for the site and for each person. Before a run, th
 second try, after an answer that doesn't fit, counts too. So does one after a moment without the AI provider.
 
 `uv run python -m evals.check --tokens 400000` reads the made-up CVs in `evals/cvs.py` with the real AI and reports
-mistakes, time and tokens. It costs money and stops before passing the number given. Run it for every new model.
+mistakes, time and tokens. `uv run python -m evals.applying --tokens 250000` does the same for job scores, letters and
+form answers, with `--save letters.txt` to read them. Both cost money and stop before passing the number given. Run them
+for every new model.
 
 ## Jobs
 

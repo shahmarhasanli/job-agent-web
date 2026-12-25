@@ -13,6 +13,7 @@ uv run python -m scripts.serve              # API on 8010 with the worker; start
 npm --prefix web run dev                    # pages on 5174
 uv run python -m scripts.serve --made-up-ai # API with a made-up AI; every CV is the same made-up person
 uv run python -m evals.check --tokens 400000   # the real AI on made-up CVs. Costs money: ask first.
+uv run python -m evals.applying --tokens 250000   # the same for scores, letters and form answers. Ask first.
 uv run python -m scripts.workflows write    # after changing AI instructions. Then: check, pin (see README)
 uv run python -m scripts.backup make backups    # then: check <file>, which restores it into a temporary database
 uv run ruff check . ; uv run ruff format .
@@ -45,7 +46,8 @@ In development, sign-in codes appear in the API's log instead of an email.
 - `app/features/admin/`: counts and AI use for the owner. `site_steps()` in migration 0005 counts across people.
 - `app/features/account/retention.py`: deletes expired codes and unused accounts.
 - `app/worker.py`: fetches hourly, scores and writes applications. `scripts/serve.py` runs it inside the API in development.
-- `evals/`: made-up CVs with what must be found in them. `tests/test_cvs.py` runs them without AI.
+- `evals/`: made-up CVs, people and adverts with what a right answer has. `tests/test_cvs.py` and
+  `tests/test_applying.py` run them without AI.
 - `workflows/`: the five AI workflows as ShahAgent saves them, made from the code, and the pinned `revisions.json`.
 - `migrations/security.py`: `owned()` or `shared()` must be called for every new table.
 - `docs/launch.md`: launch checklist, backups. `docs/for-the-lawyer.md`: who gets which data; keep it equal to the

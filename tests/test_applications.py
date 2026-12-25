@@ -75,6 +75,7 @@ def code(response) -> str:
         ("Mentored five people at Google.", ["Mentored", "five", "Google"]),
         ("Certified in GraphQL.", ["Certified", "GraphQL"]),
         ("My work at Acme helped.", []),
+        ("Eight of nine services.", ["nine"]),  # the sources say 8
     ],
 )
 def test_check_finds_what_the_sources_do_not_say(text, expected):
@@ -84,6 +85,26 @@ def test_check_finds_what_the_sources_do_not_say(text, expected):
 def test_words_of_an_allowed_job_title_are_not_allowed_elsewhere():
     text = "I want the Kubernetes Engineer role. I know Kubernetes."
     assert unsupported(text, SOURCES, ["Kubernetes Engineer"]) == ["Kubernetes"]
+
+
+@pytest.mark.parametrize(
+    ("text", "source", "expected"),
+    [
+        ("Prepares monthly VAT returns.", "Hər ay ƏDV bəyannaməsini hazırlayır", []),
+        ("Prepares monthly VAT returns.", "KDV beyannamesi hazırlar", []),
+        ("I live in Baku and speak English.", "BAKI, İNGİLİS DİLİ", []),
+        ("I live in Baku and speak Russian.", "Баку, русский язык", []),
+        ("Holds a Master of Economics.", "İqtisadiyyat, magistr", []),
+        ("Holds a Master of Economics.", "İqtisadiyyat, bakalavr", ["Master"]),
+        ("I speak English and German.", "ingilis dili", ["German"]),
+        ("I speak Russian.", "Built Rust services", ["Russian"]),
+        ("I live in Baku.", "Baking bread", ["Baku"]),
+        ("Trained 5 people in 6 weeks.", "Trained five people", ["6"]),
+        ("Worked at Google with SAP for 9 years.", "Mühasib, 3 il", ["Google", "SAP", "9"]),
+    ],
+)
+def test_right_translations_are_not_taken_for_claims(text, source, expected):
+    assert unsupported(text, [source]) == expected
 
 
 # ---------- preparing ----------
