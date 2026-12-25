@@ -21,7 +21,7 @@ real_storage = files.storage  # every test gets a fake one
 
 
 @pytest.fixture
-def ana(browser, claude):
+def ana(browser, ai):
     return browser("ana@example.com")
 
 
@@ -94,12 +94,12 @@ def test_a_new_cv_replaces_only_the_persons_own(ana, bob, bucket):
     assert len(bucket.files) == 2 and waiting() == []
 
 
-def test_the_file_can_be_read_again(ana, claude):
+def test_the_file_can_be_read_again(ana, ai):
     upload(ana, fakes.pdf())
     ana.post("/api/guide/confirm")
-    claude.asked.clear()
+    ai.asked.clear()
     assert ana.post("/api/guide/cv/read").status_code == 202
-    assert "Lina Berg" in claude.asked[0]["content"][0]["text"]
+    assert "Lina Berg" in ai.asked[0]["cv"]
     assert ana.get("/api/guide").json()["step"] == "check"
 
 

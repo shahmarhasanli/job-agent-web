@@ -1,23 +1,25 @@
 """The API for development, with its database and worker:  uv run python -m scripts.serve
 
-With --made-up-ai it needs no Claude: every CV is read as the same made-up person, to try the pages for free.
+With --made-up-ai it needs no ShahAgent: every CV is read as the same made-up person, to try the pages for free.
 """
 
+import itertools
 import logging
 import re
 import sys
 import threading
 import time
 
+import httpx
 import uvicorn
 
 from app.core import db
 from scripts import database
 
 
-def made_up_application(system: str, title: str, company: str) -> dict:
+def made_up_application(listed: str, title: str, company: str) -> dict:
     """Uses the numbers that the facts have in this request."""
-    facts = {text: int(n) for n, text in re.findall(r"\[(\d+)\] \w+[^:\n]*: ([^(\n]*?)(?: \(.*\))?$", system, re.M)}
+    facts = {text: int(n) for n, text in re.findall(r"\[(\d+)\] \w+[^:\n]*: ([^(\n]*?)(?: \(.*\))?$", listed, re.M)}
     bullets = {
         "Built a support assistant used by 40 teams": "Built a support assistant that 40 teams use, with Python and FastAPI",
         "Cut answer time from 9 to 2 seconds": "Cut answer time from 9 to 2 seconds",
@@ -34,15 +36,26 @@ def made_up_application(system: str, title: str, company: str) -> dict:
 
 
 def made_up_ai() -> None:
-    from app.core import llm
-    from tests.fakes import VERDICT, Claude, answer
+    from pydantic import SecretStr
 
-    cv, wishes, scores, write, form = (Claude() for _ in range(5))
-    form.answers = [{"answers": [{"number": 1, "values": ["I ran Kafka at Nordlys AS."], "sources": ["1", "2", "3"]}]}]
-    scores.answers = [VERDICT | {"score": n} for n in (91, 84, 78, 73, 66, 58, 45)]
-    cv.answers = [answer()]
-    wishes.answers = [
-        {
+    from app.core import llm
+    from app.core.config import get_settings
+    from tests.fakes import VERDICT, Ai, answer
+
+    scores = itertools.cycle((91, 84, 78, 73, 66, 58, 45))
+
+    def reply(workflow: str, given: dict) -> dict:
+        time.sleep(4)  # long enough to see the waiting screen
+        if workflow == "read-cv":
+            return answer()
+        if workflow == "score-job":
+            return VERDICT | {"score": next(scores)}
+        if workflow == "write-application":
+            return made_up_application(given["facts"], *re.match(r"Title: (.*)\nCompany: (.*)", given["job"]).groups())
+        if workflow == "answer-questions":
+            values = ["I ran Kafka at Nordlys AS."]
+            return {"answers": [{"number": 1, "values": values, "sources": ["1", "2", "3"]}]}
+        return {
             "titles": ["AI Engineer"],
             "skills": ["Python"],
             "regions": ["home", "europe"],
@@ -50,22 +63,12 @@ def made_up_ai() -> None:
             "salary": "4000 EUR a month",
             "not_covered": ["no banks"],
         }
-    ]
 
-    def send(system, content, schema, max_tokens, effort):
-        time.sleep(4)  # long enough to see the waiting screen
-        fields = schema["properties"]
-        if "letter" in fields:
-            job = re.match(r"Title: (.*)\nCompany: (.*)", content[0]["text"])
-            write.answers = [made_up_application(system, *job.groups())]
-            fake = write
-        elif "answers" in fields:
-            fake = form
-        else:
-            fake = scores if "score" in fields else wishes if "workplaces" in fields else cv
-        return fake(system, content, schema, max_tokens, effort)
-
-    llm._send = send
+    ai = Ai(time)
+    ai.answers = [reply]
+    client = httpx.Client(base_url="https://shahagent.test", transport=httpx.MockTransport(ai))
+    llm.client = lambda: client
+    get_settings().shahagent_key = SecretStr("made-up")
 
 
 if __name__ == "__main__":

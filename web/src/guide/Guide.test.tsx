@@ -212,7 +212,7 @@ test("an unclear point can be accepted or changed", async () => {
   ]);
 });
 
-test("facts that aren't in the CV are pointed out, and a scan is explained once", async () => {
+test("facts that aren't in the CV are pointed out", async () => {
   state = { ...state, step: "check", facts: [...FACTS, fact("5", "skills", "Kubernetes", { in_cv: false })] };
   open();
   const box = (await screen.findByRole("heading", { name: en.check_missing })).parentElement!;
@@ -220,7 +220,7 @@ test("facts that aren't in the CV are pointed out, and a scan is explained once"
   expect(within(box).queryByText("AI Engineer")).toBeNull();
 });
 
-test("a scanned CV isn't listed line by line", async () => {
+test("a CV that matches nowhere isn't listed line by line", async () => {
   state = { ...state, step: "check", facts: FACTS.map((f) => ({ ...f, in_cv: false })) };
   open();
   const box = (await screen.findByRole("heading", { name: en.check_missing })).parentElement!;

@@ -5,7 +5,8 @@ HOST = "127.0.0.1:5434/jobweb_test"
 os.environ["JOBWEB_ENVIRONMENT"] = "development"
 os.environ["JOBWEB_DATABASE_URL"] = f"postgresql+psycopg://jobweb_app:jobweb_app@{HOST}"
 os.environ["JOBWEB_OWNER_DATABASE_URL"] = f"postgresql+psycopg://jobweb_owner:jobweb_owner@{HOST}"
-KEEP = ("JOBWEB_ENVIRONMENT", "JOBWEB_DATABASE_URL", "JOBWEB_OWNER_DATABASE_URL")
+os.environ["JOBWEB_SHAHAGENT_KEY"] = "sa_test"
+KEEP = ("JOBWEB_ENVIRONMENT", "JOBWEB_DATABASE_URL", "JOBWEB_OWNER_DATABASE_URL", "JOBWEB_SHAHAGENT_KEY")
 for name in [n for n in os.environ if n.startswith("JOBWEB_") and n not in KEEP]:
     del os.environ[name]
 
@@ -18,7 +19,7 @@ from sqlalchemy import (  # noqa: E402
     text,
 )
 
-from app.core import alerts, db, files, llm, mail  # noqa: E402
+from app.core import alerts, db, files, llm, mail, workflows  # noqa: E402
 from app.core.config import get_settings  # noqa: E402
 from app.features.auth.models import User  # noqa: E402
 from app.features.jobs.models import Feed, Job  # noqa: E402
@@ -26,7 +27,7 @@ from app.features.jobs.sources import base  # noqa: E402
 from app.features.matching import ranking  # noqa: E402
 from app.main import app, flood  # noqa: E402
 from tests import fakes  # noqa: E402
-from tests.fakes import Boards, Bucket, Claude  # noqa: E402
+from tests.fakes import Ai, Boards, Bucket, Clock  # noqa: E402
 
 
 @pytest.fixture(scope="session")
@@ -55,7 +56,7 @@ def clean(owner_engine):
 @pytest.fixture(autouse=True)
 def no_network(monkeypatch):
     def refuse(*_):
-        raise AssertionError("A test tried to reach Claude")
+        raise AssertionError("A test tried to reach ShahAgent")
 
     monkeypatch.setattr(llm, "client", refuse)
 
@@ -77,9 +78,13 @@ def boards(monkeypatch) -> Boards:
 
 
 @pytest.fixture
-def claude(monkeypatch) -> Claude:
-    fake = Claude()
-    monkeypatch.setattr(llm, "_send", fake)
+def ai(monkeypatch) -> Ai:
+    clock = Clock()
+    fake = Ai(clock)
+    client = httpx.Client(base_url="https://shahagent.test/api/v1/public", transport=httpx.MockTransport(fake))
+    monkeypatch.setattr(llm, "client", lambda: client)
+    monkeypatch.setattr(llm, "time", clock)
+    monkeypatch.setattr(workflows, "revisions", dict)
     return fake
 
 
@@ -149,14 +154,14 @@ def add():
 
 
 @pytest.fixture
-def ana(browser, claude):
+def ana(browser, ai):
     """Someone who finished the start."""
     client = browser("ana@example.com")
     client.post("/api/guide/text", json={"text": fakes.CV})
     client.post("/api/guide/confirm")
     client.put("/api/guide/search", json=fakes.SEARCH)
-    claude.asked.clear()
-    claude.answers = [fakes.VERDICT]
+    ai.asked.clear()
+    ai.answers = [fakes.VERDICT]
     with db.session() as s:
         client.id = s.scalars(select(User.id)).one()
     return client

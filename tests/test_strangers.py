@@ -16,6 +16,7 @@ from app.features.applications import service as applications
 from app.features.auth.models import SignIn, User
 from app.features.jobs.models import Feed
 from scripts import backup
+from tests import fakes
 
 OWNER = "owner@example.com"
 
@@ -135,12 +136,12 @@ def test_a_failed_task_is_told(ana, owner, outbox, monkeypatch):
     assert [s for _, s, _ in outbox] == ["Job agent: A score task failed"] and "SECRET" not in outbox[0][2]
 
 
-def test_unusable_claude_is_told(ana, owner, claude, outbox):
+def test_unusable_ai_is_told(ana, owner, ai, outbox):
     outbox.clear()
-    claude.answers = [TypeError("no key")]
+    ai.answers = [fakes.OFF]
     ana.post("/api/matches/find")
     ana.post("/api/guide/wishes", json={"words": "remote work", "current": {}})
-    assert [s for _, s, _ in outbox] == ["Job agent: Claude can't be used"]
+    assert [s for _, s, _ in outbox] == ["Job agent: AI can't be used"]
 
 
 def test_database_errors_do_not_repeat_what_people_entered():
@@ -177,7 +178,7 @@ def test_the_worker_survives_trouble(owner, outbox):
 # ---------- the owner's page ----------
 
 
-def test_the_owner_sees_counts_and_nothing_else(ana, browser, owner, claude):
+def test_the_owner_sees_counts_and_nothing_else(ana, browser, owner, ai):
     ana.post("/api/matches/find")
     client = browser(OWNER)
     assert client.get("/api/account").json()["admin"] is True and ana.get("/api/account").json()["admin"] is False

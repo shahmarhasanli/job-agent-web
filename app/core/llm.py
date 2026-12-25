@@ -1,53 +1,49 @@
-"""Every Claude call goes through `ask`: typed answers, and spending that can't pass a person's or the site's limit.
+"""Every AI answer comes through `ask`: typed answers, and use that can't pass a person's or the site's limit.
 
-Before a call, its highest possible cost is written down as if it had been spent. Afterwards the row gets the real
-cost. A call that ends without an answer keeps the highest cost, because it may have been billed.
+The AI is a workflow in the site's ShahAgent workspace, which also decides the model. Limits are in tokens, because
+their price depends on that model. Before a run, the most it could use is written down as if it had been used. The real
+number replaces it afterwards. A run that ends without an answer keeps the highest number, because it may be billed.
 """
 
-import json
 import logging
+import re
+import time
 import uuid
 from datetime import datetime, timedelta
 from enum import StrEnum
 from functools import cache
 
-import anthropic
-from pydantic import BaseModel, ValidationError
-from sqlalchemy import ForeignKey, String, func, select, text, update
+import httpx
+from pydantic import BaseModel
+from sqlalchemy import BigInteger, ForeignKey, String, func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
-from app.core import alerts, db, mail
+from app.core import alerts, db, mail, workflows
 from app.core.config import get_settings
+from app.core.workflows import Workflow
 
 log = logging.getLogger(__name__)
 
-# USD per million tokens: input, output, cache read, cache write (5 minutes).
-PRICES = {
-    "claude-opus-5-6": (4.0, 20.0, 0.20, 5.0),
-    "claude-sonnet-5-6": (2.0, 10.0, 0.10, 2.5),
-}
-PDF_PAGE_TOKENS = 8000  # more than a page's picture and text together
+AGAIN = "again"  # the purpose of a second try, so it doesn't count as another letter or score
+WAIT = 25  # seconds that ShahAgent may hold one request open; it allows 30
+LOST = 3  # requests in a row without an answer before giving up
+FRAME_TOKENS = 500  # what ShahAgent adds to our instructions
 ALERTS = (80, 50)  # percent of the site's month
 _LOCK = 710_001  # any fixed number: the PostgreSQL lock that makes limit checks take turns
 
 
 class LlmUsage(db.Base):
-    """One Claude call and its cost. No content. Kept without the person when an account is deleted."""
+    """One workflow run and its tokens. No content. Kept without the person when an account is deleted."""
 
     __tablename__ = "llm_usage"
 
-    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)  # also the run's Idempotency-Key
     user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
     at: Mapped[datetime] = mapped_column(default=db.now, index=True)
     purpose: Mapped[str] = mapped_column(String(30))
-    model: Mapped[str] = mapped_column(String(60))
     finished: Mapped[bool] = mapped_column(default=False)
-    input_tokens: Mapped[int] = mapped_column(default=0)
-    output_tokens: Mapped[int] = mapped_column(default=0)
-    cache_read_tokens: Mapped[int] = mapped_column(default=0)
-    cache_write_tokens: Mapped[int] = mapped_column(default=0)
-    cost_usd: Mapped[float]
+    tokens: Mapped[int] = mapped_column(BigInteger)
 
 
 class SiteSetting(db.Base):
@@ -62,7 +58,7 @@ class SiteSetting(db.Base):
 class Problem(StrEnum):
     PERSON_LIMIT = "person_limit"  # this person used their month
     SITE_LIMIT = "site_limit"  # the site used its month
-    UNAVAILABLE = "unavailable"  # not set up, no credit, overloaded or offline
+    UNAVAILABLE = "unavailable"  # not set up, over ShahAgent's limits, busy or offline
     FAILED = "failed"  # this one request gave no usable answer
 
 
@@ -73,72 +69,62 @@ class LlmError(Exception):
 
 
 @cache
-def client() -> anthropic.Anthropic:
-    # Retrying by itself could bill the same question twice, past the cost written down for it.
-    return anthropic.Anthropic(timeout=240, max_retries=0)
-
-
-def prices() -> tuple[float, float, float, float]:
-    model = get_settings().model
-    if model not in PRICES:
-        raise RuntimeError(f"No price is known for {model}. Add it to llm.PRICES, or the limits can't work.")
-    return PRICES[model]
+def client() -> httpx.Client:
+    settings = get_settings()
+    return httpx.Client(
+        base_url=f"{settings.shahagent_url.rstrip('/')}/api/v1/public",
+        headers={"Authorization": f"Bearer {settings.shahagent_key.get_secret_value()}"},
+        timeout=httpx.Timeout(10, read=WAIT + 15),
+    )
 
 
 def month() -> datetime:
     return db.now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
 
 
-def spent(s: Session, user_id: uuid.UUID | None = None) -> float:
-    """USD this month, for one person or for everyone."""
-    query = select(func.coalesce(func.sum(LlmUsage.cost_usd), 0.0)).where(LlmUsage.at >= month())
-    return s.scalar(query.where(LlmUsage.user_id == user_id) if user_id else query)
+def spent(s: Session, user_id: uuid.UUID | None = None) -> int:
+    """Tokens this month, for one person or for everyone."""
+    query = select(func.coalesce(func.sum(LlmUsage.tokens), 0)).where(LlmUsage.at >= month())
+    return int(s.scalar(query.where(LlmUsage.user_id == user_id) if user_id else query))
 
 
 def recent(s: Session, user_id: uuid.UUID, purpose: str) -> tuple[int, datetime | None]:
-    """How many paid calls of a kind this person had in the last 24 hours, and when the very first one was."""
+    """How many paid runs of a kind this person had in the last 24 hours, and when the very first one was."""
     paid = select(func.count(), func.min(LlmUsage.at)).where(
-        LlmUsage.user_id == user_id, LlmUsage.purpose == purpose, LlmUsage.cost_usd > 0
+        LlmUsage.user_id == user_id, LlmUsage.purpose == purpose, LlmUsage.tokens > 0
     )
     count = s.execute(paid.where(LlmUsage.at > db.now() - timedelta(days=1))).one()[0]
     return count, s.execute(paid).one()[1]
 
 
 def this_month(s: Session, user_id: uuid.UUID, purpose: str) -> int:
-    """How many paid calls of a kind this person had this month."""
+    """How many paid runs of a kind this person had this month."""
     return s.scalar(
         select(func.count()).where(
-            LlmUsage.user_id == user_id, LlmUsage.purpose == purpose, LlmUsage.cost_usd > 0, LlmUsage.at >= month()
+            LlmUsage.user_id == user_id, LlmUsage.purpose == purpose, LlmUsage.tokens > 0, LlmUsage.at >= month()
         )
     )
 
 
-def _reserve(user_id: uuid.UUID, purpose: str, worst: float) -> uuid.UUID:
+def _reserve(user_id: uuid.UUID, purpose: str, worst: int) -> uuid.UUID:
     settings = get_settings()
     with db.session() as s:
         s.execute(text("SELECT pg_advisory_xact_lock(:id)"), {"id": _LOCK})  # until this transaction ends
-        if spent(s) + worst > settings.ai_monthly_usd:
+        if spent(s) + worst > settings.ai_monthly_tokens:
             raise LlmError(Problem.SITE_LIMIT)
-        if spent(s, user_id) + worst > settings.ai_person_monthly_usd:
+        if spent(s, user_id) + worst > settings.ai_person_monthly_tokens:
             raise LlmError(Problem.PERSON_LIMIT)
-        row = LlmUsage(user_id=user_id, purpose=purpose, model=settings.model, cost_usd=worst)
+        row = LlmUsage(user_id=user_id, purpose=purpose, tokens=worst)
         s.add(row)
         s.flush()
         return row.id
 
 
-def _settle(usage_id: uuid.UUID, usage: anthropic.types.Usage | None) -> None:
-    """Replace the highest cost with the real one. None: the request was refused, which is free."""
-    tokens = (0, 0, 0, 0)
-    if usage:
-        cache = (usage.cache_read_input_tokens or 0, usage.cache_creation_input_tokens or 0)
-        tokens = (usage.input_tokens, usage.output_tokens, *cache)
-    values = dict(
-        zip(("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens"), tokens, strict=True)
-    )
-    cost = sum(n * price for n, price in zip(tokens, prices(), strict=True)) / 1_000_000
+def _settle(usage_id: uuid.UUID, tokens: int | None) -> None:
+    """Replace the highest number with the real one. None: ShahAgent didn't say, so the highest stays."""
+    values = {"finished": True} | ({} if tokens is None else {"tokens": tokens})
     with db.session() as s:
-        s.execute(update(LlmUsage).where(LlmUsage.id == usage_id).values(finished=True, cost_usd=cost, **values))
+        s.execute(update(LlmUsage).where(LlmUsage.id == usage_id).values(values))
 
 
 def _alert() -> None:
@@ -148,7 +134,7 @@ def _alert() -> None:
         return
     with db.session() as s:
         total = spent(s)
-        level = next((a for a in ALERTS if total >= settings.ai_monthly_usd * a / 100), None)
+        level = next((a for a in ALERTS if total >= settings.ai_monthly_tokens * a / 100), None)
         if level is None:
             return
         key = f"ai-alert-{month():%Y-%m}-{level}"
@@ -156,67 +142,119 @@ def _alert() -> None:
             insert(SiteSetting).values(key=key, value="sent").on_conflict_do_nothing().returning(SiteSetting.key)
         )
     if first:
-        body = (
-            f"This month's AI cost is ${total:.2f} of ${settings.ai_monthly_usd:.2f}.\nAt the limit, AI steps stop.\n"
-        )
+        body = f"This month the AI used {total:,} of {settings.ai_monthly_tokens:,} tokens.\nAt the limit, AI steps stop.\n"
         try:
-            mail.send(settings.admin_email, f"AI cost is over {level}% of the month's limit", body)
+            mail.send(settings.admin_email, f"AI use is over {level}% of the month's limit", body)
         except mail.MailFailed:
-            log.error("The AI cost alert for %s%% couldn't be emailed", level)
+            log.error("The AI use alert for %s%% couldn't be emailed", level)
 
 
-def _send(system: str, content: list[dict], schema: dict, max_tokens: int, effort: str) -> anthropic.types.Message:
-    return client().messages.create(
-        model=get_settings().model,
-        max_tokens=max_tokens,
-        system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
-        messages=[{"role": "user", "content": content}],
-        output_config={"effort": effort, "format": {"type": "json_schema", "schema": schema}},
+def _refused(workflow: Workflow, response: httpx.Response) -> LlmError:
+    """ShahAgent said no. Its error code is safe to show; its message might repeat what we sent."""
+    try:
+        code = str(response.json()["error"]["code"])
+    except (ValueError, KeyError, TypeError):
+        code = ""
+    code = code if re.fullmatch(r"[A-Z_]{1,60}", code) else "no code"
+    alerts.tell("AI can't be used", f"ShahAgent refused the {workflow.slug} workflow: {response.status_code}, {code}.")
+    return LlmError(Problem.FAILED if response.status_code in (400, 413) else Problem.UNAVAILABLE)
+
+
+def _run(workflow: Workflow, inputs: dict[str, str], usage_id: uuid.UUID, deadline: float) -> dict:
+    """Start a run and wait for its end. The same request again returns the same run, thanks to its key, so it is both
+    how we keep waiting and what we do after a lost connection. Nothing is ever started twice."""
+    body = {"input": inputs, "wait": WAIT}
+    if revision := workflows.revisions().get(workflow.slug):
+        body["revision"] = revision
+    run_id, may_run, lost = "", False, 0
+    while lost < LOST and time.monotonic() < deadline:
+        pause = 1.0
+        try:
+            response = client().post(
+                f"/workflows/{workflow.slug}/runs", json=body, headers={"Idempotency-Key": str(usage_id)}
+            )
+            if response.status_code == 429:  # busy, or too many requests this minute
+                pause = min(float(response.headers.get("Retry-After") or 5), 30.0)
+            elif response.is_client_error or response.is_redirect:
+                if not may_run:
+                    _settle(usage_id, 0)
+                raise _refused(workflow, response)
+            else:
+                may_run = True  # also after a 5xx, which can hide a started run
+                run = response.raise_for_status().json()
+                if run["status"] not in ("queued", "running"):
+                    return run
+                run_id, lost = str(uuid.UUID(run["id"])), 0
+        except (httpx.HTTPError, ValueError, KeyError, TypeError) as e:
+            may_run = may_run or not isinstance(e, (httpx.ConnectError, httpx.ConnectTimeout))
+            lost += 1
+            pause = 2.0**lost
+            log.warning("No answer from ShahAgent for %s: %s", workflow.slug, type(e).__name__)
+        time.sleep(pause)
+    if run_id and (run := _cancel(run_id)):
+        return run
+    if not may_run:
+        _settle(usage_id, 0)
+    alerts.tell("AI doesn't answer", f"The {workflow.slug} workflow gave no answer in time.")
+    raise LlmError(Problem.UNAVAILABLE)
+
+
+def _cancel(run_id: str) -> dict | None:
+    """Stop a run nobody waits for any more. The run, if it had ended or hadn't begun."""
+    try:
+        run = client().post(f"/runs/{run_id}/cancel").raise_for_status().json()
+        return run if run["status"] not in ("queued", "running") else None
+    except (httpx.HTTPError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _tokens(run: dict) -> int | None:
+    usage = run.get("usage")
+    tokens = usage.get("totalTokens") if isinstance(usage, dict) else None
+    return tokens if isinstance(tokens, int) and tokens >= 0 else None
+
+
+def _output(workflow: Workflow, run: dict) -> object:
+    if run["status"] == "completed":
+        return run.get("output")
+    if run["status"] == "cancelled":
+        alerts.tell("AI doesn't answer", f"A run of the {workflow.slug} workflow was cancelled.")
+        raise LlmError(Problem.UNAVAILABLE)
+    # The reasons are ShahAgent's own sentences. The site only looks for the two that stop everything.
+    reason = str(run.get("error") or "")
+    if "monthly AI tokens" in reason:
+        alerts.tell(
+            "AI tokens are used up", "ShahAgent's own monthly limit is reached. Until then, AI steps don't work."
+        )
+        raise LlmError(Problem.UNAVAILABLE)
+    if "be reached" in reason:
+        alerts.tell("AI doesn't answer", "ShahAgent can't reach the AI provider.")
+        raise LlmError(Problem.UNAVAILABLE)
+    alerts.tell(
+        "An AI run failed", f"The {workflow.slug} workflow failed. ShahAgent shows why, in run {run.get('id')}."
     )
+    raise LlmError(Problem.FAILED)
 
 
-def ask[T: BaseModel](
-    user_id: uuid.UUID,
-    purpose: str,
-    system: str,
-    content: str | list[dict],
-    answer: type[T],
-    *,
-    pdf_pages: int = 0,
-    max_tokens: int = 4000,
-    effort: str = "medium",
-) -> T:
-    """One question for one person, answered as `answer`. Never call it while a database session is open."""
-    blocks = [{"type": "text", "text": content}] if isinstance(content, str) else content
-    schema = anthropic.transform_schema(answer)
-    price_in, price_out, _, price_write = prices()
+def ask[T: BaseModel](user_id: uuid.UUID, purpose: str, workflow: Workflow[T], **inputs: str) -> T:
+    """One question for one person. Never call it while a database session is open."""
+    if not get_settings().shahagent_key.get_secret_value():
+        alerts.tell("AI isn't set up", "JOBWEB_SHAHAGENT_KEY is missing, so AI steps don't work.")
+        raise LlmError(Problem.UNAVAILABLE)
+    sent = workflow.prepare(inputs)
     # Every token is at least one byte, but two bytes a token is already a safe upper guess for text.
-    words = system + json.dumps(schema) + "".join(b["text"] for b in blocks if b["type"] == "text")
-    tokens_in = len(words.encode()) / 2 + pdf_pages * PDF_PAGE_TOKENS
-    usage_id = _reserve(user_id, purpose, (tokens_in * max(price_in, price_write) + max_tokens * price_out) / 1_000_000)
-    try:
-        response = _send(system, blocks, schema, max_tokens, effort)
-    except (anthropic.APITimeoutError, anthropic.APIConnectionError) as e:
-        raise LlmError(Problem.UNAVAILABLE) from e  # it may have been billed, so the highest cost stays
-    except (anthropic.BadRequestError, anthropic.RequestTooLargeError, anthropic.UnprocessableEntityError) as e:
-        _settle(usage_id, None)
-        log.warning("Claude refused a %s request: %s %s", purpose, e.status_code, e.type)
-        if "credit balance" not in e.message:
-            raise LlmError(Problem.FAILED) from e
-        alerts.tell("Claude has no credit left", "The Claude account needs credit. Until then, AI steps don't work.")
-        raise LlmError(Problem.UNAVAILABLE) from e
-    except (anthropic.AnthropicError, TypeError) as e:  # TypeError: the library found no key
-        _settle(usage_id, None)
-        alerts.tell("Claude can't be used", f"A request to Claude ended with {type(e).__name__}.")
-        raise LlmError(Problem.UNAVAILABLE) from e
-    _settle(usage_id, response.usage)
-    _alert()
-
-    if response.stop_reason != "end_turn":  # refusal, max_tokens or schema_enforcement_failed
-        log.warning("Claude gave no usable answer for %s: %s", purpose, response.stop_reason)
-        raise LlmError(Problem.FAILED)
-    try:
-        return answer.model_validate_json(next(b.text for b in reversed(response.content) if b.type == "text"))
-    except (StopIteration, ValidationError) as e:
-        log.warning("Claude's answer for %s didn't fit: %s", purpose, type(e).__name__)
-        raise LlmError(Problem.FAILED) from None  # the error would repeat the person's data in the log
+    words = workflow.full_instructions + workflow.prompt + "".join(sent.values())
+    worst = len(words.encode()) // 2 + FRAME_TOKENS + workflow.max_tokens
+    deadline = time.monotonic() + workflow.seconds
+    for attempt in (purpose, AGAIN):
+        usage_id = _reserve(user_id, attempt, worst)
+        run = _run(workflow, sent, usage_id, deadline)
+        _settle(usage_id, _tokens(run))
+        _alert()
+        answer = workflow.read(_output(workflow, run))
+        if answer is not None:
+            return answer
+        log.warning("The answer of %s didn't fit", workflow.slug)
+        if time.monotonic() > deadline - workflow.seconds / 3:
+            break  # too late for another try
+    raise LlmError(Problem.FAILED)

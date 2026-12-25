@@ -1,6 +1,8 @@
-"""Read the made-up CVs with the real Claude and report quality, time and cost. This costs money.
+"""Read the made-up CVs with the real AI and report quality, time and use. This costs money.
 
-uv run python -m evals.check --spend 4     stops before the total could pass $4
+uv run python -m evals.check --tokens 400000     stops before the total could pass that many
+
+It runs the workflows of the workspace that JOBWEB_SHAHAGENT_KEY belongs to, on the model set there.
 """
 
 import argparse
@@ -39,8 +41,7 @@ def problems(case: Case, facts: list, unclear: list[dict], search: Search) -> li
     everything = " ".join([*(f"{f.text} {f.organization} {f.label}" for f in facts), *(u["question"] for u in unclear)])
     everything += " ".join([*search.titles, *search.skills])
     wrong += [f"must not be there: {n}" for n in case.never if n.casefold() in everything.casefold()]
-    if not case.scan:
-        wrong += [f"not in the CV: {f.text}" for f in facts if not f.in_cv]
+    wrong += [f"not in the CV: {f.text}" for f in facts if not f.in_cv]
     if case.asks and not unclear:
         wrong.append("asked nothing about an unclear CV")
     if not case.asks and len(unclear) > 1:
@@ -52,13 +53,13 @@ def problems(case: Case, facts: list, unclear: list[dict], search: Search) -> li
 
 def read(case: Case):
     kind, content = case.make()
-    return (read_file(content), content) if kind == "file" else (read_text(content), b"")
+    return read_file(content) if kind == "file" else read_text(content)
 
 
 def _cv(user_id, case: Case) -> tuple[str, list[str], float]:
     started = time.monotonic()
     try:
-        wrong = problems(case, *cv_reader.read(user_id, *read(case), "en"))
+        wrong = problems(case, *cv_reader.read(user_id, read(case), "en"))
         if not case.is_cv:
             wrong = ["taken for a CV"]
     except cv_reader.NotACv:
@@ -91,7 +92,7 @@ def _wish(user_id, wish) -> tuple[str, list[str], float]:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--spend", type=float, required=True, help="USD that this check may cost at most")
+    parser.add_argument("--tokens", type=int, required=True, help="AI tokens that this check may use at most")
     parser.add_argument("--only", nargs="*", help="ids of CVs")
     args = parser.parse_args()
     db.check_role()
@@ -103,9 +104,9 @@ def main() -> None:
         s.flush()
         user_id = user.id
     settings = get_settings()
-    settings.ai_person_monthly_usd = args.spend
-    settings.ai_monthly_usd = min(settings.ai_monthly_usd, before + args.spend)
-    cases = [c for c in CASES if not args.only or c.id in args.only]
+    settings.ai_person_monthly_tokens = args.tokens
+    settings.ai_monthly_tokens = min(settings.ai_monthly_tokens, before + args.tokens)
+    cases = [c for c in CASES if not c.scan and (not args.only or c.id in args.only)]
     try:
         with ThreadPoolExecutor(4) as pool:
             jobs = [pool.submit(_cv, user_id, c) for c in cases]
@@ -117,15 +118,15 @@ def main() -> None:
                 print(f"               {line}")
         print(f"\n{sum(not w for _, w, _ in results)} of {len(results)} right")
         with db.session() as s:
-            query = select(LlmUsage.purpose, func.count(), func.avg(LlmUsage.cost_usd), func.max(LlmUsage.cost_usd))
+            query = select(LlmUsage.purpose, func.count(), func.avg(LlmUsage.tokens), func.max(LlmUsage.tokens))
             for purpose, count, average, most in s.execute(
                 query.where(LlmUsage.user_id == user_id).group_by(LlmUsage.purpose)
             ):
-                print(f"{purpose}: {count} calls, ${average:.3f} on average, ${most:.3f} at most")
-            print(f"Total: ${llm.spent(s, user_id):.2f}")
+                print(f"{purpose}: {count} runs, {average:,.0f} tokens on average, {most:,} at most")
+            print(f"Total: {llm.spent(s, user_id):,} tokens")
     finally:
         with db.session() as s:
-            s.execute(delete(User).where(User.id == user_id))  # the cost rows stay
+            s.execute(delete(User).where(User.id == user_id))  # the usage rows stay
 
 
 if __name__ == "__main__":

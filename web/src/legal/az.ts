@@ -29,7 +29,7 @@ export const az: Documents = {
     ],
     [
       "Bizim üçün kim işləyir",
-      "ABŞ-dakı Anthropic şirkəti Claude adlı AI-ı işlədir. O, CV-nizi oxuyur, işləri müqayisə edir və mətnlər yazır. CV-nizi hər dəfə oxutduğunuz zaman onu əlaqə məlumatları ilə birlikdə tam alır. Sonra faktlarınızı adınız, e-poçtunuz və telefon nömrəniz olmadan alır. Modellərini onlarla öyrətmir. Mətnləri adətən 30 günə qədər, təhlükəsizlik yoxlaması onları işarələsə, daha uzun saxlayır. Müqaviləsinə Aİ-nin standart müqavilə şərtləri daxildir.",
+      "CV-nizi oxuyan, işləri müqayisə edən və mətnlər yazan AI-ı Simaizeer işlədir. O, mətnləri ABŞ-dakı OpenAI şirkətinin modelinə ötürür. CV-nizi hər dəfə oxutduğunuz zaman onlar CV-ni əlaqə məlumatları ilə birlikdə tam alır. Sonra faktlarınızı adınız, e-poçtunuz və telefon nömrəniz olmadan alırlar. Simaizeer bu mətnləri hər addımdan təxminən iki saat sonra silir. OpenAI sui-istifadəni yoxlamaq üçün onları adətən 30 günə qədər saxlayır və modellərini onlarla öyrətmir. Müqavilələrə Aİ-nin standart müqavilə şərtləri daxildir.",
       "Microsoft Azure serverlərimizi işlədir və e-poçtlarımızı göndərir. Serverlər Avropa İttifaqındadır.",
       "Cloudflare CV faylınızı Avropa İttifaqında saxlayır. Onu yalnız saytımız aça bilər, açıq keçid yoxdur.",
       "Google ilə daxil olmağı seçsəniz, Google kim olduğunuzu təsdiqləyir.",
@@ -48,7 +48,7 @@ export const az: Documents = {
     ],
     [
       "Ballar",
-      "Claude işlərin sizə nə qədər uyğun ola biləcəyini göstərmək üçün onlara bal verir. Balı yalnız siz görürsünüz. O, sizin haqqınızda heç bir qərar vermir və istənilən işə müraciət edə bilərsiniz.",
+      "AI işlərin sizə nə qədər uyğun ola biləcəyini göstərmək üçün onlara bal verir. Balı yalnız siz görürsünüz. O, sizin haqqınızda heç bir qərar vermir və istənilən işə müraciət edə bilərsiniz.",
     ],
     [
       "Hüquqlarınız",
@@ -66,7 +66,7 @@ export const az: Documents = {
     [
       "Kim istifadə edə bilər",
       "18 və ya daha böyük yaşda olmalısınız və e-poçt ünvanı sizin olmalıdır.",
-      "AI bəzi ölkələrdə, o cümlədən Rusiya, Belarus, Çin və İranda əlçatan deyil. Saytdan Anthropic-in dəstəkləmədiyi ölkədən istifadə etməyin.",
+      "AI bəzi ölkələrdə, o cümlədən Rusiya, Belarus, Çin və İranda əlçatan deyil. Saytdan OpenAI-ın dəstəkləmədiyi ölkədən istifadə etməyin.",
     ],
     [
       "Sizdən nə xahiş edirik",
@@ -97,7 +97,7 @@ export const az: Documents = {
     ["Əlaqə", "{operator}, {address}, {contact}."],
   ],
   ai: [
-    ["Hansı AI", "Bu sayt Anthropic şirkətinin Claude adlı AI-ından istifadə edir. Siz insanla danışmırsınız."],
+    ["Hansı AI", "Bu sayt OpenAI şirkətinin modelindən istifadə edir. Onu bizim üçün Simaizeer işlədir. Siz insanla danışmırsınız."],
     [
       "Nə edir",
       "CV-nizi oxuyur və onu sizin yoxladığınız profilə çevirir.",

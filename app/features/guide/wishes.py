@@ -5,6 +5,7 @@ import uuid
 from pydantic import BaseModel, Field
 
 from app.core import llm
+from app.core.workflows import Workflow
 from app.features.guide.schemas import Region, Search, Workplace
 
 INSTRUCTIONS = """\
@@ -33,14 +34,24 @@ class Settings(BaseModel):
     not_covered: list[str] = Field(description="Empty when the settings hold everything")
 
 
+UNDERSTAND_WISHES = Workflow(
+    slug="understand-wishes",
+    name="Understand wishes for a job",
+    instructions=INSTRUCTIONS,
+    inputs={"settings": "Their current settings", "words": "Their words"},
+    answer=Settings,
+    max_tokens=3000,
+    seconds=90,  # the person waits for this one on the page
+)
+
+
 def _short(values: list[str], count: int) -> list[str]:
     return list(dict.fromkeys(v.strip()[:100] for v in values if v.strip()))[:count]
 
 
 def understand(user_id: uuid.UUID, words: str, current: Search) -> Search:
     settings = current.model_dump_json(exclude={"wishes"})
-    question = f"<settings>\n{settings}\n</settings>\n\n<words>\n{words}\n</words>"
-    answer = llm.ask(user_id, "wishes", INSTRUCTIONS, question, Settings, max_tokens=3000, effort="low")
+    answer = llm.ask(user_id, "wishes", UNDERSTAND_WISHES, settings=settings, words=words)
     # What no setting can hold is kept in words, for scoring jobs later.
     kept = [w for w in [*current.wishes.splitlines(), *answer.not_covered] if w.strip()]
     return Search(

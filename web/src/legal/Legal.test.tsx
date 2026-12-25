@@ -11,11 +11,11 @@ const t = TEXTS.en;
 let site: Site | null;
 let admin: boolean | null; // null: signed out
 const overview: AdminOverview = {
-  ...{ people: 1200, new_this_week: 5, active_this_week: 9, spent_usd: 25, limit_usd: 100, people_with_ai: 50 },
+  ...{ people: 1200, new_this_week: 5, active_this_week: 9, used_tokens: 250000, limit_tokens: 1000000, people_with_ai: 50 },
   steps: { cv: 600, search: 300, matches: 240, application: 12, applied: 3 },
   purposes: [
-    { purpose: "read_cv", calls: 40, usd: 20 },
-    { purpose: "brand_new", calls: 1, usd: 5 },
+    { purpose: "read_cv", calls: 40, tokens: 200000 },
+    { purpose: "brand_new", calls: 1, tokens: 50000 },
   ],
   ...{ open_jobs: 27740, boards: 200, waiting_tasks: 2, worker_ok: false },
   broken_boards: [{ name: "Acme", source: "ashby", problem: "gone" }],
@@ -91,8 +91,8 @@ test("the owner sees counts, cost and trouble", async () => {
   admin = true;
   const user = open("/account");
   await user.click(await screen.findByRole("link", { name: t.admin_title }));
-  await screen.findByText("$25.00 of $100.00");
-  screen.getByText("$0.50 for each person who used AI");
+  await screen.findByText("250,000 of 1,000,000 tokens");
+  screen.getByText("5,000 tokens for each person who used AI");
   expect(screen.getByRole("alert").textContent).toBe(t.admin_worker);
   expect(screen.getByText(t.admin_step_cv).parentElement!.textContent).toMatch(/600.*50%/);
   screen.getByText("Reading CVs (40)");

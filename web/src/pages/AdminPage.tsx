@@ -5,7 +5,7 @@ import { Button, Notice } from "../parts";
 
 const STEPS = ["cv", "search", "matches", "application", "applied"] as const;
 
-/** For the site's owner: counts and cost, never anything about one person. */
+/** For the site's owner: counts and AI use, never anything about one person. */
 export function AdminPage() {
   const { t, language } = useI18n();
   const [found, setFound] = useState<AdminOverview>();
@@ -17,7 +17,6 @@ export function AdminPage() {
   useEffect(load, [load]);
 
   const count = (n: number) => n.toLocaleString(language);
-  const usd = (n: number) => `$${n.toFixed(2)}`;
   if (!found) {
     return error ? (
       <>
@@ -28,7 +27,7 @@ export function AdminPage() {
       <p role="status">{t("loading")}</p>
     );
   }
-  const used = found.limit_usd > 0 ? found.spent_usd / found.limit_usd : 1;
+  const used = found.limit_tokens > 0 ? found.used_tokens / found.limit_tokens : 1;
   return (
     <div className="admin">
       <h1>{t("admin_title")}</h1>
@@ -54,16 +53,16 @@ export function AdminPage() {
       </section>
       <section>
         <h2>{t("admin_cost")}</h2>
-        <p>{t("admin_spent", { spent: usd(found.spent_usd), limit: usd(found.limit_usd) })}</p>
+        <p>{t("admin_spent", { spent: count(found.used_tokens), limit: count(found.limit_tokens) })}</p>
         <progress max={1} value={Math.min(1, used)} aria-label={t("admin_cost")} />
         {found.people_with_ai > 0 && (
-          <p>{t("admin_average", { usd: usd(found.spent_usd / found.people_with_ai) })}</p>
+          <p>{t("admin_average", { tokens: count(Math.round(found.used_tokens / found.people_with_ai)) })}</p>
         )}
         <dl>
-          {found.purposes.map(({ purpose, calls, usd: cost }) => {
+          {found.purposes.map(({ purpose, calls, tokens }) => {
             const key = `admin_purpose_${purpose}` as Text;
             const name = key in TEXTS.en ? t(key) : purpose;
-            return <Fact key={purpose} name={`${name} (${count(calls)})`} value={usd(cost)} />;
+            return <Fact key={purpose} name={`${name} (${count(calls)})`} value={count(tokens)} />;
           })}
         </dl>
       </section>

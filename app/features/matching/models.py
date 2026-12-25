@@ -8,7 +8,7 @@ from app.core.ownership import Owned
 
 
 class UserJob(Owned, Base):
-    """What one person has with one job: their mark, and its score once Claude judged it for them."""
+    """What one person has with one job: their mark, and its score once the AI judged it for them."""
 
     __tablename__ = "user_jobs"
     __table_args__ = (UniqueConstraint("user_id", "job_id"),)

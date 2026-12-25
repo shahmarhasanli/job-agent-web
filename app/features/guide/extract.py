@@ -14,9 +14,8 @@ from pathlib import Path
 
 MAX_FILE = 5_000_000
 MAX_PAGES = 10
-MAX_SCAN_PAGES = 5
 MAX_TEXT = 40_000
-MIN_TEXT = 100  # less than this can't be a CV, so a PDF is probably a scan
+MIN_TEXT = 100  # less than this can't be a CV, so a PDF is probably a scan or a photo, which can't be read
 SECONDS = 20
 _turns = threading.Semaphore(4)  # files read at once, so many uploads can't use up the server
 PARSER = Path(__file__).with_name("parse_file.py")
@@ -26,15 +25,10 @@ PARSER = Path(__file__).with_name("parse_file.py")
 class CvText:
     text: str
     kind: str  # pdf, docx or text
-    pages: int = 0
-
-    @property
-    def scan(self) -> bool:
-        return self.kind == "pdf" and len(self.text) < MIN_TEXT
 
 
 class Unreadable(Exception):
-    """`code` is file_type, file_too_big, file_unreadable, too_long or no_text."""
+    """`code` is file_type, file_too_big, file_unreadable, too_long, scan or no_text."""
 
     def __init__(self, code: str):
         super().__init__(code)
@@ -67,10 +61,9 @@ def read_file(data: bytes) -> CvText:
         text, pages = json.loads(done.stdout)
     except (subprocess.TimeoutExpired, ValueError) as e:
         raise Unreadable("file_unreadable") from e
-    result = CvText(clean(text), kind, pages)
-    if pages > (MAX_SCAN_PAGES if result.scan else MAX_PAGES):
+    if pages > MAX_PAGES:
         raise Unreadable("too_long")
-    return _checked(result)
+    return _checked(CvText(clean(text), kind))
 
 
 def read_text(text: str) -> CvText:
@@ -80,6 +73,6 @@ def read_text(text: str) -> CvText:
 def _checked(cv: CvText) -> CvText:
     if len(cv.text) > MAX_TEXT:
         raise Unreadable("too_long")
-    if len(cv.text) < MIN_TEXT and not cv.scan:
-        raise Unreadable("no_text")
+    if len(cv.text) < MIN_TEXT:
+        raise Unreadable("scan" if cv.kind == "pdf" else "no_text")
     return cv
