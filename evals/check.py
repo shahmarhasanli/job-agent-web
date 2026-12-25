@@ -8,6 +8,7 @@ It runs the workflows of the workspace that JOBWEB_SHAHAGENT_KEY belongs to, on 
 import argparse
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 
 from sqlalchemy import delete, func, select
 
@@ -92,11 +93,9 @@ def _wish(user_id, wish) -> tuple[str, list[str], float]:
     return words, wrong, time.monotonic() - started
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--tokens", type=int, required=True, help="AI tokens that this check may use at most")
-    parser.add_argument("--only", nargs="*", help="ids of CVs")
-    args = parser.parse_args()
+@contextmanager
+def measured(tokens: int):
+    """A made-up user who can use at most this many tokens. Prints the use at the end, and deletes the user."""
     db.check_role()
     with db.session() as s:
         s.execute(delete(User).where(User.email == EMAIL))
@@ -106,19 +105,11 @@ def main() -> None:
         s.flush()
         user_id = user.id
     settings = get_settings()
-    settings.ai_person_monthly_tokens = args.tokens
-    settings.ai_monthly_tokens = min(settings.ai_monthly_tokens, before + args.tokens)
-    cases = [c for c in CASES if not c.scan and (not args.only or c.id in args.only)]
+    settings.ai_person_monthly_tokens = tokens
+    settings.ai_monthly_tokens = min(settings.ai_monthly_tokens, before + tokens)
     try:
-        with ThreadPoolExecutor(4) as pool:
-            jobs = [pool.submit(_cv, user_id, c) for c in cases]
-            jobs += [pool.submit(_wish, user_id, w) for w in ([] if args.only else WISHES)]
-            results = [j.result() for j in jobs]
-        for name, wrong, seconds in results:
-            print(f"{'ok   ' if not wrong else 'WRONG'} {seconds:5.1f} s  {name}")
-            for line in wrong:
-                print(f"               {line}")
-        print(f"\n{sum(not w for _, w, _ in results)} of {len(results)} right")
+        yield user_id
+    finally:
         with db.session() as s:
             query = select(LlmUsage.purpose, func.count(), func.avg(LlmUsage.tokens), func.max(LlmUsage.tokens))
             for purpose, count, average, most in s.execute(
@@ -126,9 +117,27 @@ def main() -> None:
             ):
                 print(f"{purpose}: {count} runs, {average:,.0f} tokens on average, {most:,} at most")
             print(f"Total: {llm.spent(s, user_id):,} tokens")
-    finally:
-        with db.session() as s:
             s.execute(delete(User).where(User.id == user_id))  # the usage rows stay
+
+
+def report(results: list[tuple[str, list[str], float]]) -> None:
+    for name, wrong, seconds in results:
+        print(f"{'ok   ' if not wrong else 'WRONG'} {seconds:5.1f} s  {name}")
+        for line in wrong:
+            print(f"               {line}")
+    print(f"\n{sum(not w for _, w, _ in results)} of {len(results)} right")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--tokens", type=int, required=True, help="AI tokens that this check may use at most")
+    parser.add_argument("--only", nargs="*", help="ids of CVs")
+    args = parser.parse_args()
+    cases = [c for c in CASES if not c.scan and (not args.only or c.id in args.only)]
+    with measured(args.tokens) as user_id, ThreadPoolExecutor(4) as pool:
+        jobs = [pool.submit(_cv, user_id, c) for c in cases]
+        jobs += [pool.submit(_wish, user_id, w) for w in ([] if args.only else WISHES)]
+        report([j.result() for j in jobs])
 
 
 if __name__ == "__main__":

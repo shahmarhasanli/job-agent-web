@@ -52,7 +52,7 @@
 ## On the server, before opening
 
 - [ ] The whole start on a real phone, in both languages, with the real AI
-- [ ] `uv run python -m evals.check --tokens 400000` passes
+- [ ] `uv run python -m evals.check --tokens 400000` and `uv run python -m evals.applying --tokens 250000` pass
 - [ ] Restore test against the real database service: restore it to a second server, point the site there for a moment,
       then delete the second one
 - [ ] Break something on purpose and check that the alert arrives

@@ -24,6 +24,9 @@ QUANTITIES = set(
     "two three four five six seven eight nine ten eleven twelve dozen dozens hundred hundreds thousand thousands "
     "million millions billion percent doubled tripled halved".split()
 )
+DIGITS = {
+    word: str(n) for n, word in enumerate("two three four five six seven eight nine ten eleven twelve".split(), 2)
+}
 # Any word of a group supports the others.
 CLAIMS = (
     {"led", "lead", "leading", "leader", "leadership", "headed"},
@@ -35,6 +38,43 @@ CLAIMS = (
     {"phd", "doctorate"},
     {"master", "masters", "msc"},
 )
+# What an Azerbaijani, Turkish or Russian CV calls something, and the English words it supports. Written as `_fold`
+# leaves it: small letters, and "i" for "ı". Never add a word here that would make a claim stronger.
+TRANSLATED = tuple(
+    (re.compile(rf"\b(?:{pattern})"), set(english.split()))
+    for pattern, english in (
+        ("ədv|kdv|ндс", "vat"),
+        ("ingilis|ingiliz|английск", "english"),
+        ("azərbaycan|azerbaycan|азербайджан", "azerbaijani azerbaijan"),
+        (r"rusca\b|rus dili|русск", "russian"),
+        ("rusiya|rusya|росси", "russia"),
+        ("türkcə|türkçe|türk dili|турецк", "turkish"),
+        ("türkiyə|türkiye|турци", "turkey"),
+        ("almanca|alman dili|немецк", "german"),
+        ("almaniya|almanya|германи", "germany"),
+        ("fransizca|fransiz dili|французск", "french"),
+        (r"baki(?!ng)|bakü|баку", "baku"),
+        ("gəncə|гянджа", "ganja"),
+        ("sumqayit|сумгаит", "sumgait"),
+        ("gürcüstan|gürcistan|грузи", "georgia"),
+        ("москв|moskva", "moscow"),
+        ("mühasib|muhasebe|бухгалт", "accounting accountant"),
+        ("iqtisad|iktisat|экономи", "economics"),
+        ("maliyyə|maliye|финанс", "finance"),
+        ("hüquq|hukuk|юри", "law"),
+        ("mühəndis|mühendis|инженер", "engineering engineer"),
+        ("kompüter|bilgisayar|компьютер", "computer"),
+        ("riyaziyyat|matematik|математик", "mathematics"),
+        ("marketinq|pazarlama|маркетинг", "marketing"),
+        ("universitet|üniversite|университет", "university"),
+        ("bakalavr|lisans|бакалавр", "bachelor"),
+        ("magistr|yüksek lisans|магистр", "master masters msc"),
+    )
+)
+
+
+def _fold(text: str) -> str:
+    return text.replace("İ", "i").casefold().replace("ı", "i")
 
 
 def _stem(word: str) -> str:
@@ -52,6 +92,12 @@ def unsupported(text: str, sources: Iterable[str], allowed_phrases: Iterable[str
     words = {_stem(w) for w in WORD.findall(known_text)}
     lower = {w.casefold() for w in WORD.findall(known_text)}
     numbers = {_number(n) for n in NUMBER.findall(known_text)}
+    numbers |= {DIGITS[w] for w in lower & DIGITS.keys()}
+    folded = _fold(known_text)
+    for pattern, english in TRANSLATED:
+        if pattern.search(folded):
+            words |= {_stem(w) for w in english}
+            lower |= english
     # A phrase such as the company's name is fine as a whole, but its words prove nothing elsewhere.
     for phrase in sorted((p.strip() for p in allowed_phrases if p.strip()), key=len, reverse=True):
         text = re.sub(rf"(?<!\w){re.escape(phrase)}(?!\w)", lambda m: " " * len(m[0]), text, flags=re.I)
@@ -65,6 +111,8 @@ def unsupported(text: str, sources: Iterable[str], allowed_phrases: Iterable[str
         if group:
             if not group & lower:
                 found[word] = None
+            continue
+        if DIGITS.get(low) in numbers:
             continue
         technical = any(c.isupper() or c.isdigit() or c in "+#" for c in word[1:])
         named = word[0].isupper() and not SENTENCE_START.search(text[: match.start()])
