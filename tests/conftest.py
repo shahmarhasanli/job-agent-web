@@ -18,13 +18,13 @@ from sqlalchemy import (  # noqa: E402
     text,
 )
 
-from app.core import db, llm, mail  # noqa: E402
+from app.core import alerts, db, llm, mail  # noqa: E402
 from app.core.config import get_settings  # noqa: E402
 from app.features.auth.models import User  # noqa: E402
 from app.features.jobs.models import Feed, Job  # noqa: E402
 from app.features.jobs.sources import base  # noqa: E402
 from app.features.matching import ranking  # noqa: E402
-from app.main import app  # noqa: E402
+from app.main import app, flood  # noqa: E402
 from tests import fakes  # noqa: E402
 from tests.fakes import Boards, Claude  # noqa: E402
 
@@ -48,6 +48,8 @@ def clean(owner_engine):
         for table in reversed(db.Base.metadata.sorted_tables):
             connection.execute(table.delete())
     ranking.forget()
+    flood.counts.clear()
+    alerts._sent.clear()
 
 
 @pytest.fixture(autouse=True)

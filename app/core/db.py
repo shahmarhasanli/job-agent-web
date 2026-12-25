@@ -33,7 +33,8 @@ class Base(DeclarativeBase):
 
 @cache
 def get_engine() -> Engine:
-    return create_engine(get_settings().database_url.get_secret_value(), pool_pre_ping=True)
+    # hide_parameters: a database error in the log must not show what people entered.
+    return create_engine(get_settings().database_url.get_secret_value(), pool_pre_ping=True, hide_parameters=True)
 
 
 @contextmanager

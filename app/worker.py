@@ -7,7 +7,8 @@ import logging
 import threading
 
 from app import main  # noqa: F401  (loads every feature, so the queue knows its handlers)
-from app.core import db, queue
+from app.core import alerts, db, queue, worker_life
+from app.features.account import retention
 from app.features.jobs import service as jobs
 from app.features.matching import ranking
 
@@ -20,8 +21,8 @@ def _repeat(work, wait: float, stop: threading.Event) -> None:
     while not stop.is_set():
         try:
             busy = work()
-        except Exception:
-            log.exception("%s failed", work.__name__)
+        except Exception as e:
+            alerts.failed(f"The worker's {work.__name__}", e)
             busy = False
         if not busy:
             stop.wait(wait)
@@ -36,7 +37,7 @@ def _fetch() -> bool:
 
 def start(stop: threading.Event) -> list[threading.Thread]:
     jobs.sync_companies()
-    work = [(_fetch, 60.0)] + [(queue.run_next, 1.0)] * HELPERS
+    work = [(worker_life.beat, 60.0), (_fetch, 60.0), (retention.tidy, 3600.0)] + [(queue.run_next, 1.0)] * HELPERS
     threads = [threading.Thread(target=_repeat, args=(w, wait, stop), daemon=True) for w, wait in work]
     for thread in threads:
         thread.start()

@@ -18,6 +18,8 @@ class User(Base):
     name: Mapped[str] = mapped_column(String(200), default="")
     language: Mapped[str] = mapped_column(String(5), default="en")
     created_at: Mapped[datetime] = mapped_column(default=now)
+    seen_at: Mapped[datetime] = mapped_column(default=now)  # the last visit, to the day
+    warned_at: Mapped[datetime | None]  # when we emailed that the unused account will be deleted
 
 
 class LoginCode(Base):

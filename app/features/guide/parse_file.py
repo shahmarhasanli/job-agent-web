@@ -9,6 +9,7 @@ import zipfile
 from io import BytesIO
 
 UNPACKED = 50_000_000
+MEMORY = 1_000_000_000
 
 
 def pdf(data: bytes, max_pages: int) -> tuple[str, int]:
@@ -41,5 +42,9 @@ def docx(data: bytes, _: int) -> tuple[str, int]:
 
 
 if __name__ == "__main__":
+    if sys.platform != "win32":  # Windows has no such limit; there the time limit has to do
+        import resource
+
+        resource.setrlimit(resource.RLIMIT_AS, (MEMORY, MEMORY))
     result = {"pdf": pdf, "docx": docx}[sys.argv[1]](sys.stdin.buffer.read(), int(sys.argv[2]))
     sys.stdout.write(json.dumps(result))  # ASCII only, so no encoding can go wrong

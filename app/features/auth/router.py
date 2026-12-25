@@ -52,7 +52,7 @@ def check_code(body: CodeCheck, request: Request, response: Response) -> None:
     if not service.use_code(body.email, body.code):
         raise AppError(400, "wrong_code")
     with db.session() as s:
-        service.start_session(s, service.user_for_email(s, body.email, body.language), response)
+        service.start_session(s, service.user_for_email(s, body.email, client_ip(request), body.language), response)
 
 
 @router.post("/sign-out", status_code=204)

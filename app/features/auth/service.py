@@ -13,6 +13,7 @@ from app.core import db
 from app.core.config import get_settings
 from app.core.crypto import keyed_hash
 from app.core.errors import AppError
+from app.core.ratelimit import enforce
 from app.features.auth.models import LoginCode, SignIn, User
 
 CODE_LIFE = timedelta(minutes=10)
@@ -64,11 +65,14 @@ def use_code(email: str, code: str) -> bool:
         return right
 
 
-def user_for_email(s: Session, email: str, language: str = "en") -> User:
-    """The account for a proven address, made on the first sign-in."""
+def user_for_email(s: Session, email: str, address: str, language: str = "en") -> User:
+    """The account for a proven email, made on the first sign-in. `address` is the IP address it comes from."""
+    if known := s.scalars(select(User).where(User.email == email)).first():
+        return known
+    enforce("new-account", address, 10, timedelta(days=1))  # each account can spend AI money
     s.execute(
         insert(User)
-        .values(id=uuid.uuid4(), email=email, name="", language=language, created_at=db.now())
+        .values(id=uuid.uuid4(), email=email, name="", language=language, created_at=db.now(), seen_at=db.now())
         .on_conflict_do_nothing(index_elements=["email"])
     )
     return s.scalars(select(User).where(User.email == email)).one()
@@ -108,6 +112,11 @@ def end_session(request: Request, response: Response) -> None:
     clear_cookie(response)
 
 
+def is_admin(user: User) -> bool:
+    """The owner. Signing in proves the email address."""
+    return bool(get_settings().admin_email) and user.email == get_settings().admin_email.lower()
+
+
 def current_user(request: Request) -> User:
     """FastAPI dependency: who is asking, or 401."""
     if token := request.cookies.get(cookie_name()):
@@ -117,6 +126,8 @@ def current_user(request: Request) -> User:
                 .join(SignIn, SignIn.user_id == User.id)
                 .where(SignIn.token_hash == _token_hash(token), SignIn.expires_at > db.now())
             ).first()
+            if user and user.seen_at < db.now() - timedelta(days=1):
+                user.seen_at, user.warned_at = db.now(), None
         if user:
             return user
     raise AppError(401, "signed_out")

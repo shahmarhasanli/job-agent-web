@@ -1,4 +1,3 @@
-import logging
 import uuid
 from datetime import timedelta
 
@@ -6,14 +5,13 @@ from sqlalchemy import delete, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.core import db, llm
+from app.core import alerts, db, llm
 from app.features.guide import cv_reader
 from app.features.guide.extract import CvText
 from app.features.guide.models import Guide
 from app.features.guide.schemas import QUESTIONS, Fact, Search, State, Step
 from app.features.profile.models import FactStatus, JobSearch, ProfileFact, SavedAnswer
 
-log = logging.getLogger(__name__)
 READING_LIMIT = timedelta(minutes=6)  # longer than a call may take, so the server must have been restarted
 
 
@@ -105,7 +103,7 @@ def read_cv(user_id: uuid.UUID, cv: CvText, data: bytes, language: str) -> None:
     except cv_reader.NotACv:
         problem = "not_a_cv"
     except Exception as e:
-        log.error("Reading a CV failed: %s", type(e).__name__)  # not the message: it can contain the CV
+        alerts.failed("Reading a CV", e)
         problem = "failed"
     with db.owned_session(user_id) as s:
         guide = s.scalars(select(Guide)).first()

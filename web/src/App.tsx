@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, NavLink, Route, Routes, useNavigate } from "react-router";
+import { Link, NavLink, Route, Routes, useLocation, useNavigate } from "react-router";
 import { api, errorText, type Account } from "./api";
 import { useI18n, type Text } from "./i18n";
 import { Application } from "./applications/Application";
 import { Applications } from "./applications/Applications";
 import { AccountPage } from "./pages/AccountPage";
+import { AdminPage } from "./pages/AdminPage";
+import { LegalLinks, legalName, LegalPage } from "./legal/Legal";
 import { Guide } from "./guide/Guide";
 import { SignIn } from "./pages/SignIn";
 import { Button, Notice } from "./parts";
@@ -12,6 +14,7 @@ import { Button, Notice } from "./parts";
 export function App() {
   const { t, setLanguage } = useI18n();
   const navigate = useNavigate();
+  const legal = legalName(useLocation().pathname);
   const [account, setAccount] = useState<Account | null>();
   const [error, setError] = useState<Text | null>(null);
   const [deleted, setDeleted] = useState(false);
@@ -30,6 +33,7 @@ export function App() {
   }, [load]);
   useEffect(start, [start]);
 
+  if (legal) return <LegalPage name={legal} />;
   if (error) {
     return (
       <main className="page">
@@ -75,6 +79,7 @@ export function App() {
           <Route path="/applications/:id" element={<Application />} />
           <Route path="/profile" element={<Guide key="profile" done="profile" />} />
           <Route path="/account" element={<AccountPage account={account} onSignedOut={signedOut} />} />
+          {account.admin && <Route path="/admin" element={<AdminPage />} />}
           <Route
             path="*"
             element={
@@ -87,6 +92,7 @@ export function App() {
           />
         </Routes>
       </main>
+      <LegalLinks />
     </div>
   );
 }

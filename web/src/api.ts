@@ -1,6 +1,6 @@
 import { TEXTS, type Language, type Text } from "./i18n";
 
-export type Account = { email: string; name: string; language: Language };
+export type Account = { email: string; name: string; language: Language; admin: boolean };
 
 export type Step = "cv" | "reading" | "check" | "search" | "questions" | "done";
 export type Fact = {
@@ -122,6 +122,23 @@ export type Item = {
 };
 export type Overview = { items: Item[]; ready: number };
 
+export type Site = { operator: string; address: string; contact: string; reviewed_on: string | null };
+export type AdminOverview = {
+  people: number;
+  new_this_week: number;
+  active_this_week: number;
+  steps: Record<"cv" | "search" | "matches" | "application" | "applied", number>;
+  spent_usd: number;
+  limit_usd: number;
+  people_with_ai: number;
+  purposes: { purpose: string; calls: number; usd: number }[];
+  open_jobs: number;
+  boards: number;
+  broken_boards: { name: string; source: string; problem: string }[];
+  waiting_tasks: number;
+  worker_ok: boolean;
+};
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -193,6 +210,8 @@ export const api = {
   findMatches: () => send("POST", "/matches/find"),
   scoreJob: (id: number) => send("POST", `/matches/${id}/score`),
   markJob: (id: number, mark: JobCard["mark"]) => send("PUT", `/matches/${id}/mark`, { mark }),
+  site: async (): Promise<Site> => (await send("GET", "/site")).json(),
+  admin: async (): Promise<AdminOverview> => (await send("GET", "/admin")).json(),
   applications: async (): Promise<Overview> => (await send("GET", "/applications")).json(),
   application: async (id: number): Promise<ApplicationState> => (await send("GET", `/applications/${id}`)).json(),
   prepare: (id: number) => send("POST", `/applications/${id}/prepare`),

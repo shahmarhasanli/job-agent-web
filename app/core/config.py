@@ -1,5 +1,6 @@
 """Settings, from JOBWEB_* environment variables."""
 
+from datetime import date
 from functools import cache
 from pathlib import Path
 from typing import Literal, Self
@@ -29,7 +30,12 @@ class Settings(BaseSettings):
     model: str = "claude-opus-5-6"  # must have a price in llm.PRICES
     ai_monthly_usd: float = 100.0  # for the whole site; nothing can go over it
     ai_person_monthly_usd: float = 3.0
-    admin_email: str = ""  # hears when half and 80% of the site's month is used
+    admin_email: str = ""  # hears about trouble and AI cost, and sees the admin page
+    # Shown on the privacy and terms pages.
+    operator_name: str = ""
+    operator_address: str = ""
+    contact_email: str = ""
+    legal_reviewed_on: date | None = None  # the day a lawyer approved those pages; without it they say "draft"
     google_client_id: str = ""
     google_client_secret: SecretStr = SecretStr("")
 
@@ -51,6 +57,10 @@ class Settings(BaseSettings):
                 "JOBWEB_SMTP_HOST": not self.smtp_host,
                 "JOBWEB_EMAIL_FROM": not self.email_from,
                 "JOBWEB_ADMIN_EMAIL": not self.admin_email,
+                "JOBWEB_OPERATOR_NAME": not self.operator_name,
+                "JOBWEB_OPERATOR_ADDRESS": not self.operator_address,
+                "JOBWEB_CONTACT_EMAIL": not self.contact_email,
+                "JOBWEB_LEGAL_REVIEWED_ON": self.legal_reviewed_on is None,
                 "JOBWEB_DATABASE_URL": "database_url" not in self.model_fields_set,
             }
             if any(missing.values()):

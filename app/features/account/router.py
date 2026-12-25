@@ -25,6 +25,7 @@ class Account(BaseModel):
     email: str
     name: str
     language: Language
+    admin: bool
 
 
 class AccountChange(BaseModel):
@@ -43,7 +44,7 @@ def _row(row) -> dict:
 
 @router.get("")
 def get_account(user: User = Depends(service.current_user)) -> Account:
-    return Account(email=user.email, name=user.name, language=user.language)
+    return Account(email=user.email, name=user.name, language=user.language, admin=service.is_admin(user))
 
 
 @router.patch("", status_code=204)
@@ -55,7 +56,15 @@ def change_account(body: AccountChange, user: User = Depends(service.current_use
 @router.get("/data")
 def download_data(user: User = Depends(service.current_user)) -> JSONResponse:
     enforce("download", str(user.id), 10, timedelta(hours=1))
-    data = {"account": {"email": user.email, "name": user.name, "language": user.language, "since": user.created_at}}
+    data = {
+        "account": {
+            "email": user.email,
+            "name": user.name,
+            "language": user.language,
+            "since": user.created_at,
+            "last_visit": user.seen_at,
+        }
+    }
     with db.owned_session(user.id) as s:
         for model in owned_models():
             data[model.__tablename__] = [_row(row) for row in s.scalars(select(model))]
