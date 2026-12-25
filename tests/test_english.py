@@ -174,6 +174,24 @@ def test_other_numbers_are_pointed_out(person, ai):
 
 
 @pytest.mark.parametrize(
+    ("text", "translation", "differ"),
+    [
+        ("Оборот 1 200 000 тенге", "Turnover of 1,200,000 tenge", False),
+        ("Gündə 12 000 əməliyyat", "12,000 transactions a day", False),
+        ("Gündə 12 000 əməliyyat", "120,000 transactions a day", True),
+        ("2019 500 müştəri", "500 customers in 2019", False),  # a year and a number
+        ("Сократил на 12,5 %", "Cut by 12.5%", False),
+        ("2.500 müşteri", "2,500 customers", False),
+        ("2.500 müşteri", "2.5 customers", True),
+    ],
+)
+def test_numbers_are_compared_as_people_write_them(text, translation, differ):
+    fact = ProfileFact(kind=FactKind.BULLET, text=text, label="", start="", end="", organization="")
+    fact.english = english.version(fact, {"text": translation})
+    assert english.numbers_differ(fact) is differ
+
+
+@pytest.mark.parametrize(
     ("given", "expected"),
     [
         ({"text": " Accountant\n", "start": "2018"}, {"text": "Accountant", "label": "", "start": "2018", "end": "indi"}),

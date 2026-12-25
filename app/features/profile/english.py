@@ -25,7 +25,8 @@ You translate the lines of one person's CV into English, for employers abroad.
   leave empty what is empty in the line.
 - Say exactly what the line says: nothing added, left out, shortened, explained or improved. "Contributed to" must not
   become "led". Use the job title that people at the same level have in English adverts, never a higher one.
-- Keep every number, date and amount as it is. Write months in English, and "Present" for a job that hasn't ended.
+- Never change the value of a number, date or amount, but write it the English way: 12,000 and 12.5%, not 12 000 or
+  12,5 %. Write months in English, and "Present" for a job that hasn't ended.
 - Keep the names of people, companies, schools and products as they are. Translate subjects, degrees, languages, taxes
   and well-known places, such as a capital city or a country.
 - Write the way English CVs do: "Prepared monthly VAT returns", not "I prepared". Keep the tense.
@@ -78,12 +79,17 @@ def version(fact: ProfileFact, given: dict[str, str]) -> dict[str, str]:
     return {} if english == own else english
 
 
+def _numbers(text: str) -> list[str]:
+    """Many languages write 1,200,000 as 1 200 000."""
+    return plain_numbers(re.sub(r"(?<![\d.,])\d{1,3}(?:\s\d{3})+(?!\d)", lambda m: re.sub(r"\s", "", m[0]), text))
+
+
 def numbers_differ(fact: ProfileFact) -> bool:
     """A translation that changed a number needs a closer look."""
     if not fact.english:
         return False
-    before, after = (" ".join(v.values()) for v in (words(fact), fact.english))
-    return Counter(plain_numbers(before)) != Counter(plain_numbers(after))
+    before, after = (Counter(_numbers(" ".join(v.values()))) for v in (words(fact), fact.english))
+    return before != after
 
 
 def looks_english(facts: list[ProfileFact]) -> bool:
