@@ -20,6 +20,8 @@ export type StepProps = {
   /** Loads the new state and stays on this step. */
   refresh: () => Promise<void>;
   go: (step: Step | null) => void;
+  /** Says on the next steps whether the uploaded file was kept. */
+  setKept: (kept: boolean) => void;
 };
 
 /** The steps that are left. Then `done` says what to show. */
@@ -27,6 +29,7 @@ export function Guide({ done }: { done: "matches" | "profile" }) {
   const { t } = useI18n();
   const [state, setState] = useState<GuideState>();
   const [chosen, setChosen] = useState<Step | null>(null); // a step someone went back to
+  const [kept, setKept] = useState(true);
   const [error, setError] = useState<Text | null>(null);
 
   const refresh = useCallback(async () => {
@@ -57,7 +60,7 @@ export function Guide({ done }: { done: "matches" | "profile" }) {
       <p role="status">{t("loading")}</p>
     );
   }
-  const props: StepProps = { state, next, refresh, go: setChosen };
+  const props: StepProps = { state, next, refresh, go: setChosen, setKept };
   const number = NUMBER[step];
   return (
     <div className="guide" key={step}>
@@ -67,6 +70,7 @@ export function Guide({ done }: { done: "matches" | "profile" }) {
           <progress max={4} value={number} aria-hidden="true" />
         </div>
       )}
+      {!kept && (step === "reading" || step === "check") && <Notice kind="error">{t("file_not_kept")}</Notice>}
       {step === "cv" && <CvStep {...props} />}
       {step === "reading" && <Reading />}
       {step === "check" && <CheckStep {...props} />}

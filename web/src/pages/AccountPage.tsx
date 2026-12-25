@@ -17,7 +17,7 @@ export function AccountPage({ account, onSignedOut }: Props) {
 
   async function save() {
     const url = URL.createObjectURL(await api.data());
-    const link = Object.assign(document.createElement("a"), { href: url, download: "my-data.json" });
+    const link = Object.assign(document.createElement("a"), { href: url, download: "my-data.zip" });
     link.click();
     URL.revokeObjectURL(url);
   }

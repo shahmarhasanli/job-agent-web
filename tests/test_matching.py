@@ -300,7 +300,7 @@ def test_a_worker_survives_trouble():
 def test_everything_is_deleted_with_the_account(ana, add, owner_engine):
     add({})
     find(ana)
-    assert ana.get("/api/account/data").json()["user_jobs"][0]["score"] == 82
+    assert fakes.my_data(ana)["user_jobs"][0]["score"] == 82
     ana.delete("/api/account")
     with owner_engine.connect() as c:
         assert c.execute(select(UserJob.id)).all() == []

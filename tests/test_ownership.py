@@ -12,10 +12,11 @@ from app.core.ownership import OwnershipError, bind
 from app.features.account.router import owned_models
 from app.features.applications.models import Application
 from app.features.auth.models import User
-from app.features.guide.models import Guide
+from app.features.guide.models import CvFile, Guide
 from app.features.jobs.models import Feed, Job
 from app.features.matching.models import UserJob
 from app.features.profile.models import JobSearch, ProfileFact, SavedAnswer
+from tests import fakes
 
 # One example row for every table with personal data. A new table without one fails the tests.
 EXAMPLES = {
@@ -23,6 +24,7 @@ EXAMPLES = {
     SavedAnswer: {"key": "salary", "answer": "SECRET"},
     JobSearch: {"settings": {"titles": "SECRET"}},
     Guide: {"suggestion": {"titles": "SECRET"}},
+    CvFile: {"name": "SECRET", "kind": "pdf", "size": 1},
     UserJob: {"job_id": 1, "summary": "SECRET"},
     Application: {"job_id": 1, "draft": {"letter": "SECRET"}},
 }
@@ -160,11 +162,11 @@ def test_download_has_everything_of_mine_and_nothing_of_others(people):
     ana, bob = people
     answer = ana.get("/api/account/data")
     assert "attachment" in answer.headers["content-disposition"] and answer.headers["cache-control"] == "no-store"
-    mine = answer.json()
+    mine = fakes.my_data(ana)
     assert mine["account"]["email"] == "ana@example.com"
     for model in EXAMPLES:
         assert "SECRET" in json.dumps(mine[model.__tablename__])
-    theirs = bob.get("/api/account/data").text
+    theirs = json.dumps(fakes.my_data(bob))
     assert "SECRET" not in theirs and "ana@" not in theirs
 
 

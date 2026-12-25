@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints
@@ -39,6 +40,11 @@ class Fact(BaseModel):
     in_cv: bool
 
 
+class StoredCv(BaseModel):
+    kind: str
+    saved_at: datetime
+
+
 class State(BaseModel):
     step: Step
     problem: str
@@ -47,3 +53,4 @@ class State(BaseModel):
     search: Search
     questions: list[AnswerKey]  # not answered yet
     answers: dict[AnswerKey, str]
+    cv_file: StoredCv | None  # what they uploaded, when it is kept

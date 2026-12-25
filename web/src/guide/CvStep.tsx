@@ -3,6 +3,7 @@ import { api, type ShortProfile } from "../api";
 import { TEXTS, useI18n, type Text } from "../i18n";
 import { Button, Notice, useAction } from "../parts";
 import { Field, Title, type StepProps } from "./Guide";
+import { StoredCv } from "./StoredCv";
 
 type Way = "file" | "text" | "talk" | "short";
 const WAYS: Way[] = ["file", "text", "talk", "short"];
@@ -17,7 +18,8 @@ const SHORT: [keyof ShortProfile, Text, Text?][] = [
   ["name", "short_name"],
 ];
 
-export function CvStep({ state, next, go }: StepProps) {
+export function CvStep(props: StepProps) {
+  const { state, next, go, setKept } = props;
   const { t } = useI18n();
   const blocked = ["person_limit", "site_limit", "unavailable"].includes(state.problem);
   const [way, setWay] = useState<Way>(blocked ? "short" : "file");
@@ -31,12 +33,13 @@ export function CvStep({ state, next, go }: StepProps) {
       await work();
       await next();
     });
+  const upload = (file: File) => send(async () => setKept((await api.sendCv(file)).kept));
 
   function drop(event: DragEvent) {
     event.preventDefault();
     setOver(false);
     const file = event.dataTransfer.files[0];
-    if (file && !busy) void send(() => api.sendCv(file));
+    if (file && !busy) void upload(file);
   }
 
   return (
@@ -68,7 +71,7 @@ export function CvStep({ state, next, go }: StepProps) {
                   onChange={(e) => {
                     const file = e.target.files?.[0];
                     e.target.value = ""; // so the same file can be chosen again
-                    if (file) void send(() => api.sendCv(file));
+                    if (file) void upload(file);
                   }}
                 />
               </label>
@@ -125,6 +128,7 @@ export function CvStep({ state, next, go }: StepProps) {
       {error && <Notice kind="error">{t(error)}</Notice>}
       {way !== "short" && <p className="hint">{t("cv_privacy")}</p>}
 
+      {state.cv_file && <StoredCv {...props} />}
       <section className="ways" aria-label={t("cv_other")}>
         <h2>{t("cv_other")}</h2>
         <div className="row">

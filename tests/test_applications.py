@@ -548,7 +548,7 @@ def test_applications_belong_to_one_person(ana, job, browser, claude):
 def test_everything_is_deleted_with_the_account(ana, job, claude, owner_engine):
     claude.answers = [TypeError("off")]
     prepare(ana, job)
-    assert ana.get("/api/account/data").json()["applications"][0]["draft"]["summary"]
+    assert fakes.my_data(ana)["applications"][0]["draft"]["summary"]
     ana.delete("/api/account")
     with owner_engine.connect() as c:
         assert c.execute(select(Application.id)).all() == []

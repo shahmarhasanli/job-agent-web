@@ -12,7 +12,8 @@ export const az: Documents = {
     [
       "Nəyi saxlayırıq",
       "E-poçt ünvanınızı, dilinizi və son gəlişinizin gününü. Google ilə daxil olsanız, adınızı və Google hesabınızın nömrəsini də.",
-      "CV-nizdəki faktları. Bura adınız, telefon nömrəniz, işləriniz, təhsiliniz və bacarıqlarınız daxil ola bilər. Faylın özünü saxlamırıq.",
+      "CV-nizdəki faktları. Bura adınız, telefon nömrəniz, işləriniz, təhsiliniz və bacarıqlarınız daxil ola bilər.",
+      "Sonuncu yüklədiyiniz CV faylını, onu endirə və ya yenidən oxuda biləsiniz deyə. Yapışdırdığınız mətni, eləcə də sizin üçün hazırladığımız CV və məktub fayllarını saxlamırıq.",
       "Nə axtardığınızı, cavablarınızı, işlərə qoyduğunuz işarələri, balları, müraciətlərinizi, onların mətnlərini və tarixlərini.",
       "AI köməyindən nə qədər istifadə etdiyinizi və bunun dəyərini.",
       "Sui-istifadənin qarşısını almaq üçün IP ünvanınızdan və ya e-poçtunuzdan yaradılmış kodu, bir günə qədər. Ondan ünvanı geri oxumaq olmur.",
@@ -28,14 +29,16 @@ export const az: Documents = {
     ],
     [
       "Bizim üçün kim işləyir",
-      "ABŞ-dakı Anthropic şirkəti Claude adlı AI-ı işlədir. O, CV-nizi oxuyur, işləri müqayisə edir və mətnlər yazır. CV-nizi əlaqə məlumatları ilə birlikdə bir dəfə tam alır. Sonra faktlarınızı adınız, e-poçtunuz və telefon nömrəniz olmadan alır. Modellərini onlarla öyrətmir. Mətnləri adətən 30 günə qədər, təhlükəsizlik yoxlaması onları işarələsə, daha uzun saxlayır. Müqaviləsinə Aİ-nin standart müqavilə şərtləri daxildir.",
+      "ABŞ-dakı Anthropic şirkəti Claude adlı AI-ı işlədir. O, CV-nizi oxuyur, işləri müqayisə edir və mətnlər yazır. CV-nizi hər dəfə oxutduğunuz zaman onu əlaqə məlumatları ilə birlikdə tam alır. Sonra faktlarınızı adınız, e-poçtunuz və telefon nömrəniz olmadan alır. Modellərini onlarla öyrətmir. Mətnləri adətən 30 günə qədər, təhlükəsizlik yoxlaması onları işarələsə, daha uzun saxlayır. Müqaviləsinə Aİ-nin standart müqavilə şərtləri daxildir.",
       "Microsoft Azure serverlərimizi işlədir və e-poçtlarımızı göndərir. Serverlər Avropa İttifaqındadır.",
+      "Cloudflare CV faylınızı Avropa İttifaqında saxlayır. Onu yalnız saytımız aça bilər, açıq keçid yoxdur.",
       "Google ilə daxil olmağı seçsəniz, Google kim olduğunuzu təsdiqləyir.",
     ],
     [
       "Nə qədər saxlayırıq",
       "Siz onu və ya hesabınızı silənə qədər. İki il gəlməsəniz, hesabınızı silirik və 30 gün əvvəl sizə e-poçt göndəririk.",
-      "Silinmiş məlumatlar ehtiyat nüsxələrimizdə daha 14 günə qədər qala bilər.",
+      "CV faylınız siz onu siləndə, yeni CV yükləyəndə və ya hesabınızı siləndə silinir. Həmin an fayl anbarına çatmaq olmasa, fayl silinənə qədər cəhd edirik.",
+      "Silinmiş məlumatlar ehtiyat nüsxələrimizdə daha 14 günə qədər qala bilər. CV faylları bu nüsxələrə daxil deyil.",
       "Hesab silinəndən sonra yalnız AI istifadəsinin dəyəri qalır və onun sizinlə heç bir əlaqəsi olmur.",
     ],
     [

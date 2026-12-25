@@ -32,6 +32,7 @@ export type GuideState = {
   search: Search;
   questions: AnswerKey[];
   answers: Partial<Record<AnswerKey, string>>;
+  cv_file: { kind: string; saved_at: string } | null;
 };
 export type FactChange = Pick<Fact, "text" | "organization" | "start" | "end">;
 export type ShortProfile = Record<"name" | "title" | "organization" | "start" | "end" | "location" | "skills", string>;
@@ -189,11 +190,15 @@ export const api = {
   deleteAccount: () => send("DELETE", "/account"),
 
   guide: async (): Promise<GuideState> => (await send("GET", "/guide")).json(),
-  sendCv: (file: File) => {
+  /** `kept` is false when the file is read but couldn't be stored. */
+  sendCv: async (file: File): Promise<{ kept: boolean }> => {
     const form = new FormData();
     form.append("file", file);
-    return send("POST", "/guide/cv", form);
+    return (await send("POST", "/guide/cv", form)).json();
   },
+  cv: async (): Promise<Blob> => (await send("GET", "/guide/cv")).blob(),
+  readCvAgain: () => send("POST", "/guide/cv/read"),
+  deleteCv: () => send("DELETE", "/guide/cv"),
   sendText: (text: string) => send("POST", "/guide/text", { text }),
   sendShort: (profile: ShortProfile) => send("POST", "/guide/short", profile),
   changeFact: (id: string, change: FactChange) => send("PUT", `/profile/facts/${id}`, change),

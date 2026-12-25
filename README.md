@@ -25,6 +25,10 @@ https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart`. Without 
 To try every screen for free, start the API with `uv run python -m scripts.serve --made-up-ai`: every CV is then
 read as the same made-up person.
 
+The last uploaded CV file is kept, so people can download it or have it read again: in the ignored folder `.files` in
+development, in a private Cloudflare R2 bucket on a server. The bucket needs the EU jurisdiction, and its key should
+only reach this bucket. Without the `JOBWEB_R2_*` settings a server reads CVs but keeps no file.
+
 ## Check the quality of CV reading
 
 `uv run python -m evals.check --spend 4` reads the made-up CVs in `evals/cvs.py` with the real Claude and reports
@@ -66,6 +70,7 @@ Environment variables. Development needs none; production refuses to start witho
 | `JOBWEB_OPERATOR_NAME`, `JOBWEB_OPERATOR_ADDRESS`, `JOBWEB_CONTACT_EMAIL` | who runs the site, for the privacy and terms pages |
 | `JOBWEB_LEGAL_REVIEWED_ON` | the day a lawyer approved those pages, such as `2027-01-15`; without it they say "draft" |
 | `JOBWEB_AI_MONTHLY_USD`, `JOBWEB_AI_PERSON_MONTHLY_USD` | optional: the most AI may cost a month, for the site (100) and per person (3) |
+| `JOBWEB_R2_ACCOUNT_ID`, `JOBWEB_R2_BUCKET`, `JOBWEB_R2_ACCESS_KEY_ID`, `JOBWEB_R2_SECRET_ACCESS_KEY` | optional, all or none: keeps uploaded CVs in Cloudflare R2 |
 | `JOBWEB_GOOGLE_CLIENT_ID`, `JOBWEB_GOOGLE_CLIENT_SECRET` | optional: shows "Continue with Google" |
 | `JOBWEB_CHROME_PATH` | optional: Chrome or Chromium, when it isn't in a usual place |
 | `JOBWEB_RESTORE_DATABASE_URL` | optional: the server where `scripts.backup check` restores a copy |

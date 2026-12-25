@@ -13,7 +13,8 @@ export const en: Documents = {
     [
       "What we keep",
       "Your email address, your language and the day of your last visit. With Google sign-in, also your name and Google's number for your account.",
-      "The facts from your CV, which can include your name, phone number, work, education and skills. We don't keep the file itself.",
+      "The facts from your CV, which can include your name, phone number, work, education and skills.",
+      "The CV file you uploaded last, so that you can download it or have it read again. We don't keep text that you paste, or the files of the CVs and letters we make for you.",
       "What you're looking for, your answers, your marks on jobs, the scores, and your applications with their texts and dates.",
       "How much AI help you used and what it cost.",
       "To stop abuse, a code made from your IP address or email, for up to one day. It can't be read back.",
@@ -29,14 +30,16 @@ export const en: Documents = {
     ],
     [
       "Who works for us",
-      "Anthropic in the USA runs Claude, the AI that reads your CV, compares jobs and writes texts. It gets your whole CV once, contact details included. Later it gets your facts without your name, email and phone number. It doesn't train its models with them. It usually keeps the texts for up to 30 days, and longer if its safety checks flag them. Its contract includes the EU's standard contractual clauses.",
+      "Anthropic in the USA runs Claude, the AI that reads your CV, compares jobs and writes texts. It gets your whole CV each time you have it read, contact details included. Later it gets your facts without your name, email and phone number. It doesn't train its models with them. It usually keeps the texts for up to 30 days, and longer if its safety checks flag them. Its contract includes the EU's standard contractual clauses.",
       "Microsoft Azure runs our servers and sends our emails. The servers are in the European Union.",
+      "Cloudflare stores your CV file in the European Union. Only our site can open it; there is no public link.",
       "Google confirms who you are, if you choose to sign in with Google.",
     ],
     [
       "How long we keep it",
       "Until you delete it or your account. If you don't visit for two years, we delete your account, and we email you 30 days before.",
-      "Deleted data can stay in our backups for up to 14 more days.",
+      "Your CV file is deleted when you delete it, upload a new one or delete your account. If the storage can't be reached at that moment, we keep trying until the file is gone.",
+      "Deleted data can stay in our backups for up to 14 more days. CV files aren't part of these backups.",
       "After an account is deleted, we keep only what its AI use cost, without any link to you.",
     ],
     [

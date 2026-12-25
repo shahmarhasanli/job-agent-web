@@ -18,7 +18,7 @@ from sqlalchemy import (  # noqa: E402
     text,
 )
 
-from app.core import alerts, db, llm, mail  # noqa: E402
+from app.core import alerts, db, files, llm, mail  # noqa: E402
 from app.core.config import get_settings  # noqa: E402
 from app.features.auth.models import User  # noqa: E402
 from app.features.jobs.models import Feed, Job  # noqa: E402
@@ -26,7 +26,7 @@ from app.features.jobs.sources import base  # noqa: E402
 from app.features.matching import ranking  # noqa: E402
 from app.main import app, flood  # noqa: E402
 from tests import fakes  # noqa: E402
-from tests.fakes import Boards, Claude  # noqa: E402
+from tests.fakes import Boards, Bucket, Claude  # noqa: E402
 
 
 @pytest.fixture(scope="session")
@@ -58,6 +58,14 @@ def no_network(monkeypatch):
         raise AssertionError("A test tried to reach Claude")
 
     monkeypatch.setattr(llm, "client", refuse)
+
+
+@pytest.fixture(autouse=True)
+def bucket(monkeypatch) -> Bucket:
+    """Stands in for Cloudflare R2."""
+    fake = Bucket()
+    monkeypatch.setattr(files, "storage", lambda: fake)
+    return fake
 
 
 @pytest.fixture(autouse=True)
