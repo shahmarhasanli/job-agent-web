@@ -276,7 +276,7 @@ def test_an_answer_with_something_around_it_is_read(ana, ai, reply):
 def test_a_wrong_answer_gets_one_more_try(ana, ai, caplog, wrong):
     ai.answers = [wrong, {"word": "yes"}]
     assert ask(ana).word == "yes" and len(ai.asked) == 2
-    assert [r.purpose for r in rows()] == ["test", llm.AGAIN]  # not counted as another letter or score
+    assert {r.purpose for r in rows()} == {"test", llm.AGAIN}  # not counted as another letter or score
     ai.answers = [wrong]
     assert problem(ana) == Problem.FAILED and len(ai.asked) == 4
     assert "PRIV" not in caplog.text

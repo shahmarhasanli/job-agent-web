@@ -28,6 +28,13 @@ class Unclear(BaseModel):
     fact_id: str | None
 
 
+class English(BaseModel):
+    text: str
+    label: str
+    start: str
+    end: str
+
+
 class Fact(BaseModel):
     id: str
     parent_id: str | None
@@ -38,6 +45,9 @@ class Fact(BaseModel):
     start: str
     end: str
     in_cv: bool
+    english: English | None  # only when it differs from the person's own words
+    english_ok: bool
+    check_numbers: bool  # the English version has other numbers
 
 
 class StoredCv(BaseModel):
@@ -48,6 +58,7 @@ class StoredCv(BaseModel):
 class State(BaseModel):
     step: Step
     problem: str
+    english: Literal["working", "missing", "ready"]  # missing: it couldn't be made, and the CV isn't in English
     facts: list[Fact]
     unclear: list[Unclear]
     search: Search

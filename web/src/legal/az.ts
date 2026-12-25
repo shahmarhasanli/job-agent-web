@@ -12,7 +12,7 @@ export const az: Documents = {
     [
       "Nəyi saxlayırıq",
       "E-poçt ünvanınızı, dilinizi və son gəlişinizin gününü. Google ilə daxil olsanız, adınızı və Google hesabınızın nömrəsini də.",
-      "CV-nizdəki faktları. Bura adınız, telefon nömrəniz, işləriniz, təhsiliniz və bacarıqlarınız daxil ola bilər.",
+      "CV-nizdəki faktları. Bura adınız, telefon nömrəniz, işləriniz, təhsiliniz və bacarıqlarınız daxil ola bilər. Onlar ingiliscə deyilsə, ingiliscə variantlarını da.",
       "Sonuncu yüklədiyiniz CV faylını, onu endirə və ya yenidən oxuda biləsiniz deyə. Yapışdırdığınız mətni, eləcə də sizin üçün hazırladığımız CV və məktub fayllarını saxlamırıq.",
       "Nə axtardığınızı, cavablarınızı, işlərə qoyduğunuz işarələri, balları, müraciətlərinizi, onların mətnlərini və tarixlərini.",
       "AI köməyindən nə qədər istifadə etdiyinizi.",
@@ -104,6 +104,7 @@ export const az: Documents = {
     [
       "Nə edir",
       "CV-nizi oxuyur və onu sizin yoxladığınız profilə çevirir.",
+      "CV-nizin sətirləri başqa dildədirsə, onları ingiliscəyə tərcümə edir. Onları da siz yoxlayırsınız.",
       "İşləri profilinizlə müqayisə edir, hər birinə bal verir və səbəbini izah edir.",
       "Siz istəyəndə bir iş üçün CV, məktub və cavablar yazır.",
     ],

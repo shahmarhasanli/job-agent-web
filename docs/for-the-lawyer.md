@@ -14,7 +14,7 @@ everything themselves. Employers get nothing from us: no profiles, no scores. Th
 
 | Company | What it gets | Where | How long |
 |---|---|---|---|
-| Microsoft Azure | everything in the database: account, facts from the CV, searches, scores, applications | EU (West Europe) | until deleted; backups 14 more days |
+| Microsoft Azure | everything in the database: account, facts from the CV and their English versions, searches, scores, applications | EU (West Europe) | until deleted; backups 14 more days |
 | Cloudflare R2 | the uploaded CV file, under a random name | EU, set for the whole bucket | until deleted; no backups |
 | Simaizeer (ShahAgent) | the whole CV when it is read; later facts without name, email and phone | servers in the EU, **database in the United Arab Emirates** | texts about 2 hours; its backups 7 more days |
 | OpenAI, through Simaizeer | the same texts as Simaizeer | USA | up to 30 days to check for abuse; not used for training |

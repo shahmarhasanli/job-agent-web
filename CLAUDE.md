@@ -35,6 +35,8 @@ In development, sign-in codes appear in the API's log instead of an email.
 - `app/features/guide/`: `extract.py` + `parse_file.py` (file to text, in its own process), `cv_reader.py` (text to
   facts, each looked up in the CV), `wishes.py` (typed wishes to settings), `cv_file.py` (the stored CV),
   `service.py` (which step comes next).
+- `app/features/profile/`: the facts and saved answers. `english.py` makes the English version of each line in the worker;
+  the person confirms it with their own words.
 - `app/features/jobs/`: jobs shared by everyone. `companies.csv` is the approved list, `sources/` has one file per
   public feed, `service.py` stores what they return and closes jobs that disappear.
 - `app/features/matching/`: `ranking.py` sorts jobs for free, `scoring.py` has the AI judge the best ones,
@@ -48,7 +50,7 @@ In development, sign-in codes appear in the API's log instead of an email.
 - `app/worker.py`: fetches hourly, scores and writes applications. `scripts/serve.py` runs it inside the API in development.
 - `evals/`: made-up CVs, people and adverts with what a right answer has. `tests/test_cvs.py` and
   `tests/test_applying.py` run them without AI.
-- `workflows/`: the five AI workflows as ShahAgent saves them, made from the code, and the pinned `revisions.json`.
+- `workflows/`: the six AI workflows as ShahAgent saves them, made from the code, and the pinned `revisions.json`.
 - `migrations/security.py`: `owned()` or `shared()` must be called for every new table.
 - `docs/launch.md`: launch checklist, backups. `docs/for-the-lawyer.md`: who gets which data; keep it equal to the
   privacy page. `docs/server.md`: Azure and new versions.

@@ -1,4 +1,4 @@
-"""The site's five AI workflows in ShahAgent.
+"""The site's six AI workflows in ShahAgent.
 
 uv run python -m scripts.workflows write      make workflows/*.json again, after changing instructions in the code
 uv run python -m scripts.workflows check      does the workspace have what the site expects? Runs nothing, costs nothing
@@ -20,8 +20,16 @@ from app.features.applications.tailor import WRITE_APPLICATION
 from app.features.guide.cv_reader import READ_CV
 from app.features.guide.wishes import UNDERSTAND_WISHES
 from app.features.matching.scoring import SCORE_JOB
+from app.features.profile.english import TRANSLATE_LINES
 
-WORKFLOWS: tuple[Workflow, ...] = (READ_CV, UNDERSTAND_WISHES, SCORE_JOB, WRITE_APPLICATION, ANSWER_QUESTIONS)
+WORKFLOWS: tuple[Workflow, ...] = (
+    READ_CV,
+    TRANSLATE_LINES,
+    UNDERSTAND_WISHES,
+    SCORE_JOB,
+    WRITE_APPLICATION,
+    ANSWER_QUESTIONS,
+)
 
 
 def text(value: dict) -> str:

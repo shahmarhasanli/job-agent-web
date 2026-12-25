@@ -19,7 +19,8 @@ from app.core.llm import LlmError
 from app.core.workflows import Workflow
 from app.features.applications.verify import unsupported
 from app.features.jobs.models import Job
-from app.features.profile.models import FactKind, ProfileFact
+from app.features.profile.english import looks_english
+from app.features.profile.models import FactKind, ProfileFact, private
 
 INSTRUCTIONS = """\
 You tailor one candidate's CV and write a cover letter for one job advert.
@@ -131,11 +132,6 @@ def _of(facts: list[ProfileFact], *kinds: FactKind) -> list[ProfileFact]:
     return [f for f in facts if f.kind in kinds]
 
 
-def private(fact: ProfileFact) -> bool:
-    """Contact details other than the place aren't sent to the AI."""
-    return fact.kind == FactKind.CONTACT and fact.label != "location"
-
-
 def as_source(fact: ProfileFact) -> str:
     return " ".join(p for p in (fact.label, fact.text, fact.organization, fact.start, fact.end) if p)
 
@@ -238,17 +234,10 @@ def check(draft: Draft, facts: list[ProfileFact], job: Job, approved: Iterable[s
     return {place: words for place, words in found.items() if words}
 
 
-def _in_english(facts: list[ProfileFact]) -> bool:
-    """Whether the person's sentences are in English, by its most common small words."""
-    text = " ".join(f.text for f in _of(facts, FactKind.SUMMARY, FactKind.BULLET))
-    words = re.findall(r"\w+", text.casefold())
-    return not words or sum(w in {"the", "and", "of", "for", "with", "from", "by"} for w in words) / len(words) > 0.02
-
-
 def _replace_unsupported(draft: Draft, problems: dict[str, list[str]], facts: list[ProfileFact]) -> Draft:
     """Put the person's own words back. A letter has no original, so its problems are left for them. So are all
     problems when the originals aren't in English: they wouldn't fit, and the words may be right translations."""
-    if not _in_english(facts):
+    if not looks_english(facts):
         return draft
     texts = {str(f.id): f.text for f in facts}
     return draft.model_copy(

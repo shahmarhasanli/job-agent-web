@@ -13,7 +13,7 @@ export const en: Documents = {
     [
       "What we keep",
       "Your email address, your language and the day of your last visit. With Google sign-in, also your name and Google's number for your account.",
-      "The facts from your CV, which can include your name, phone number, work, education and skills.",
+      "The facts from your CV, which can include your name, phone number, work, education and skills. If they aren't in English, also an English version of them.",
       "The CV file you uploaded last, so that you can download it or have it read again. We don't keep text that you paste, or the files of the CVs and letters we make for you.",
       "What you're looking for, your answers, your marks on jobs, the scores, and your applications with their texts and dates.",
       "How much AI help you used.",
@@ -105,6 +105,7 @@ export const en: Documents = {
     [
       "What it does",
       "It reads your CV and turns it into a profile that you check.",
+      "It translates the lines of your CV into English if they are in another language. You check these too.",
       "It compares jobs with your profile, gives each a score and explains why.",
       "It writes a CV, a letter and answers for a job, when you ask for it.",
     ],

@@ -3,6 +3,7 @@ import { TEXTS, type Language, type Text } from "./i18n";
 export type Account = { email: string; name: string; language: Language; admin: boolean };
 
 export type Step = "cv" | "reading" | "check" | "search" | "questions" | "done";
+export type English = Record<"text" | "label" | "start" | "end", string>;
 export type Fact = {
   id: string;
   parent_id: string | null;
@@ -13,6 +14,11 @@ export type Fact = {
   start: string;
   end: string;
   in_cv: boolean;
+  /** Only when it differs from the person's own words. */
+  english: English | null;
+  english_ok: boolean;
+  /** The English version has other numbers. */
+  check_numbers: boolean;
 };
 export type Unclear = { id: string; question: string; fact_id: string | null };
 export type Search = {
@@ -27,6 +33,8 @@ export type AnswerKey = "work_permit" | "salary";
 export type GuideState = {
   step: Step;
   problem: string;
+  /** Missing: it couldn't be made, and the CV isn't in English. */
+  english: "working" | "missing" | "ready";
   facts: Fact[];
   unclear: Unclear[];
   search: Search;
@@ -204,7 +212,10 @@ export const api = {
   changeFact: (id: string, change: FactChange) => send("PUT", `/profile/facts/${id}`, change),
   deleteFact: (id: string) => send("DELETE", `/profile/facts/${id}`),
   settleUnclear: (id: string) => send("DELETE", `/guide/unclear/${id}`),
-  confirm: () => send("POST", "/guide/confirm"),
+  /** `english` names the lines whose English version was on the screen. */
+  confirm: (english: string[]) => send("POST", "/guide/confirm", { english }),
+  changeEnglish: (id: string, english: English) => send("PUT", `/profile/facts/${id}/english`, english),
+  translateAgain: () => send("POST", "/profile/english"),
   wishes: async (words: string, current: Search): Promise<Search> =>
     (await send("POST", "/guide/wishes", { words, current })).json(),
   saveSearch: (search: Search) => send("PUT", "/guide/search", search),

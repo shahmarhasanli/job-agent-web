@@ -44,11 +44,12 @@ export function Guide({ done }: { done: "matches" | "profile" }) {
   useEffect(load, [load]);
 
   const step = state?.step === "reading" ? "reading" : (chosen ?? state?.step);
+  const english = state?.english;
   useEffect(() => {
-    if (step !== "reading") return;
+    if (step !== "reading" && !(step === "check" && english === "working")) return;
     const timer = setInterval(load, POLL);
     return () => clearInterval(timer);
-  }, [step, load]);
+  }, [step, english, load]);
 
   if (!state || !step) {
     return error ? (

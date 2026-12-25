@@ -52,7 +52,7 @@ decides which model runs, so the model can change without changing the site.
 `uv run python -m scripts.workflows check` compares the workspace with the code at any time. It runs no AI. It can't see
 a workflow's instructions, only its inputs and revision.
 
-In the workspace, set the AI model, and keep "Help improve the AI model" off. The key needs the five workflows and no
+In the workspace, set the AI model, and keep "Help improve the AI model" off. The key needs the six workflows and no
 permissions. Give it a limit of 300 requests a minute, and a monthly token limit as a second stop.
 
 Limits are in tokens: a month for the site and for each person. Before a run, the most it could use is counted. A

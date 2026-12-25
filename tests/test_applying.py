@@ -7,6 +7,7 @@ import pytest
 from app.core import llm
 from app.features.applications import tailor
 from app.features.matching import scoring
+from app.features.profile.english import looks_english
 from app.features.profile.models import FactKind
 from evals import applying
 from evals.applying import BLANK, FORMS, LETTERS, SCORES
@@ -173,7 +174,7 @@ def draft_place(draft: tailor.Draft) -> str:
 
 @pytest.mark.parametrize("person", [applying.DEVELOPER, applying.ANALYST, applying.ACCOUNTANT])
 def test_the_language_of_a_cv_is_recognised(person):
-    assert tailor._in_english(person.facts) is (person is not applying.ACCOUNTANT)
+    assert looks_english(person.facts) is (person is not applying.ACCOUNTANT)
 
 
 def test_the_jobs_own_city_may_be_named(ai):

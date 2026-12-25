@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
-import type { Fact, GuideState, Search } from "../api";
+import type { English, Fact, GuideState, Search } from "../api";
 import { MemoryRouter } from "react-router";
 import { LanguageProvider, TEXTS } from "../i18n";
 import { Guide } from "./Guide";
@@ -14,7 +14,8 @@ let answers: Record<string, () => Response>;
 
 const problem = (status: number, code: string) => new Response(JSON.stringify({ detail: { code } }), { status });
 function fact(id: string, kind: string, text: string, more: Partial<Fact> = {}): Fact {
-  return { id, kind, text, parent_id: null, label: "", organization: "", start: "", end: "", in_cv: true, ...more };
+  const empty = { parent_id: null, label: "", organization: "", start: "", end: "", in_cv: true };
+  return { id, kind, text, ...empty, english: null, english_ok: false, check_numbers: false, ...more };
 }
 const FACTS = [
   fact("1", "contact", "Lina Berg", { label: "name" }),
@@ -26,11 +27,24 @@ const FACTS = [
 beforeEach(() => {
   calls.length = 0;
   answers = {};
-  state = { step: "cv", problem: "", facts: [], unclear: [], search: SEARCH, questions: [], answers: {}, cv_file: null };
+  state = {
+    step: "cv",
+    problem: "",
+    english: "ready",
+    facts: [],
+    unclear: [],
+    search: SEARCH,
+    questions: [],
+    answers: {},
+    cv_file: null,
+  };
   vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
     const key = `${init.method ?? "GET"} ${url.replace("/api", "")}`;
     if (key === "GET /guide") return new Response(JSON.stringify(state));
-    calls.push([key, init.body instanceof FormData ? init.body.get("file") : init.body && JSON.parse(init.body as string)]);
+    calls.push([
+      key,
+      init.body instanceof FormData ? init.body.get("file") : init.body && JSON.parse(init.body as string),
+    ]);
     return answers[key]?.() ?? new Response(null, { status: 204 });
   });
 });
@@ -292,4 +306,80 @@ test("someone can go back to their profile and search", async () => {
   await screen.findByRole("heading", { name: en.search_title });
   expect(screen.queryByRole("button", { name: en.guide_skip })).toBeNull();
   expect(calls).toEqual([]);
+});
+
+const translated = (id: string, kind: string, text: string, english: Partial<English>, more: Partial<Fact> = {}) =>
+  fact(id, kind, text, { english: { text, label: "", start: "", end: "", ...english }, ...more });
+const AZ = [
+  fact("1", "contact", "Rəşad", { label: "name" }),
+  translated(
+    "2",
+    "role",
+    "Mühasib",
+    { text: "Accountant", start: "2018", end: "Present" },
+    { start: "2018", end: "indi" },
+  ),
+  translated("3", "bullet", "35 işçi", { text: "350 employees" }, { parent_id: "2", check_numbers: true }),
+  fact("4", "skills", "1C, Excel"),
+];
+
+test("English lines appear by themselves and are confirmed with the person's own", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    state = {
+      ...state,
+      step: "check",
+      english: "working",
+      facts: AZ.map((f) => ({ ...f, english: null, check_numbers: false })),
+    };
+    open();
+    await screen.findByText(en.check_english_working);
+    expect(screen.queryByText(en.check_english_title)).toBeNull();
+    state = { ...state, english: "ready", facts: AZ };
+    await vi.advanceTimersByTimeAsync(2100);
+    await screen.findByText(en.check_english_title);
+    expect(screen.queryByText(en.check_english_working)).toBeNull();
+    expect(screen.getAllByText("Accountant, 2018 – Present")).toHaveLength(2); // under the job, and in the whole list
+    expect(screen.getByText(en.check_all).closest("details")!.open).toBe(true);
+    within(screen.getByText(en.check_numbers).closest("section")!).getByText("350 employees");
+    fireEvent.click(button(en.check_ok));
+    await waitFor(() => expect(calls).toEqual([["POST /guide/confirm", { english: ["2", "3"] }]]));
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("the English version can be corrected", async () => {
+  state = { ...state, step: "check", facts: AZ };
+  const user = open();
+  await user.click((await screen.findAllByRole("button", { name: `${en.guide_edit}: Mühasib` }))[0]!);
+  const field = screen.getByLabelText("Job title in English");
+  await user.clear(field);
+  await user.type(field, "Senior Accountant");
+  await user.click(button(en.guide_save));
+  await waitFor(() => expect(calls).toHaveLength(2));
+  expect(calls[1]).toEqual([
+    "PUT /profile/facts/2/english",
+    { text: "Senior Accountant", label: "", start: "2018", end: "Present" },
+  ]);
+});
+
+test("without AI the English version can be typed or tried again", async () => {
+  state = { ...state, step: "check", english: "missing", facts: [fact("2", "role", "Mühasib")] };
+  after("POST /profile/english", { english: "working" });
+  const user = open();
+  await screen.findByText(en.check_english_missing);
+  await user.click(screen.getAllByRole("button", { name: `${en.guide_edit}: Mühasib` })[0]!);
+  screen.getByLabelText("Job title in English");
+  await user.click(button(en.cancel));
+  await user.click(button(en.error_retry));
+  await screen.findByText(en.check_english_working);
+});
+
+test("someone with an English CV sees nothing about it", async () => {
+  state = { ...state, step: "check", facts: FACTS };
+  const user = open();
+  await user.click((await screen.findAllByRole("button", { name: `${en.guide_edit}: AI Engineer` }))[0]!);
+  expect(screen.queryByText(/English/)).toBeNull();
+  expect(screen.getByText(en.check_all).closest("details")!.open).toBe(false);
 });

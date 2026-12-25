@@ -32,7 +32,7 @@
 - [ ] The worker restarts after it is stopped on the server
 - [ ] A monitor outside the server asks `/api/health` every few minutes and tells the owner. An alert email can't be
       sent when the server itself is down.
-- [ ] ShahAgent workspace: model set, "Help improve the AI model" off, the five workflows saved, a key with a monthly
+- [ ] ShahAgent workspace: model set, "Help improve the AI model" off, the six workflows saved, a key with a monthly
       token limit, and `uv run python -m scripts.workflows check` says ok for each
 - [ ] The privacy page names the AI provider that the workspace really uses
 

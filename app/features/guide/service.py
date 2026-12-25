@@ -5,11 +5,12 @@ from sqlalchemy import delete, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.core import alerts, db, llm
+from app.core import alerts, db, llm, queue
 from app.features.guide import cv_reader
 from app.features.guide.extract import CvText
 from app.features.guide.models import CvFile, Guide
 from app.features.guide.schemas import QUESTIONS, Fact, Search, State, Step, StoredCv
+from app.features.profile import english
 from app.features.profile.models import FactStatus, JobSearch, ProfileFact, SavedAnswer
 
 READING_LIMIT = timedelta(minutes=7)  # longer than llm.ask may take, so the server must have been restarted
@@ -45,7 +46,21 @@ def current_search(s: Session, guide: Guide) -> Search:
     return Search.model_validate(saved.settings if saved else guide.suggestion)
 
 
-def state(s: Session, user_id: uuid.UUID) -> State:
+def _english(facts: list[ProfileFact], translating: bool) -> str:
+    if not english.waiting(facts):
+        return "ready"
+    if translating:
+        return "working"
+    return "ready" if english.looks_english(facts) else "missing"
+
+
+def state(user_id: uuid.UUID) -> State:
+    translating = ("english", None) in queue.waiting(user_id)
+    with db.owned_session(user_id) as s:
+        return _state(s, user_id, translating)
+
+
+def _state(s: Session, user_id: uuid.UUID, translating: bool) -> State:
     guide = get_guide(s, user_id)
     facts = s.scalars(select(ProfileFact).order_by(ProfileFact.position)).all()
     saved = s.scalars(select(JobSearch)).first()
@@ -60,9 +75,13 @@ def state(s: Session, user_id: uuid.UUID) -> State:
     return State(
         step=_step(guide, facts, saved, unanswered),
         problem="failed" if stopped else guide.problem,
+        english=_english(facts, translating),
         facts=[
             Fact(
                 **{c: getattr(f, c) for c in ("kind", "label", "text", "organization", "start", "end", "in_cv")},
+                english=f.english or None,
+                english_ok=f.english_ok,
+                check_numbers=english.numbers_differ(f),
                 id=str(f.id),
                 parent_id=str(f.parent_id) if f.parent_id else None,
             )
@@ -117,3 +136,5 @@ def read_cv(user_id: uuid.UUID, cv: CvText, language: str) -> None:
             guide.suggestion = suggestion.model_dump()
             guide.skipped = [step for step in guide.skipped if step != "cv"]
             replace_facts(s, facts)
+    if result:
+        english.start(user_id)

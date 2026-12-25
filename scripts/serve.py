@@ -1,6 +1,7 @@
 """The API for development, with its database and worker:  uv run python -m scripts.serve
 
-With --made-up-ai it needs no ShahAgent: every CV is read as the same made-up person, to try the pages for free.
+With --made-up-ai it needs no ShahAgent: every CV is read as the same made-up person, to try the pages for free. A CV
+with the letter ə becomes another one, whose lines aren't in English.
 """
 
 import itertools
@@ -40,14 +41,14 @@ def made_up_ai() -> None:
 
     from app.core import llm
     from app.core.config import get_settings
-    from tests.fakes import VERDICT, Ai, answer
+    from tests.fakes import AZ_IN_ENGLISH, VERDICT, Ai, answer, az_answer
 
     scores = itertools.cycle((91, 84, 78, 73, 66, 58, 45))
 
     def reply(workflow: str, given: dict) -> dict:
         time.sleep(4)  # long enough to see the waiting screen
         if workflow == "read-cv":
-            return answer()
+            return az_answer() if "ə" in given["cv"] else answer()
         if workflow == "score-job":
             return VERDICT | {"score": next(scores)}
         if workflow == "write-application":
@@ -65,7 +66,7 @@ def made_up_ai() -> None:
         }
 
     ai = Ai(time)
-    ai.answers = [reply]
+    ai.answers, ai.english = [reply], AZ_IN_ENGLISH
     client = httpx.Client(base_url="https://shahagent.test", transport=httpx.MockTransport(ai))
     llm.client = lambda: client
     get_settings().shahagent_key = SecretStr("made-up")
