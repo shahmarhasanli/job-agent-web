@@ -4,10 +4,13 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field, StringConstraints
 
 from app.features.matching.places import REGIONS
+from app.features.profile.english import numbers_differ
+from app.features.profile.models import ProfileFact
 
 Short = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 Region = Literal[REGIONS]
 Workplace = Literal["remote", "hybrid", "onsite"]
+EnglishStatus = Literal["working", "missing", "ready"]  # see english.status
 Step = Literal["cv", "reading", "check", "search", "questions", "done"]
 AnswerKey = Literal["work_permit", "salary"]
 QUESTIONS: tuple[AnswerKey, ...] = ("work_permit", "salary")
@@ -49,6 +52,17 @@ class Fact(BaseModel):
     english_ok: bool
     check_numbers: bool  # the English version has other numbers
 
+    @classmethod
+    def of(cls, fact: ProfileFact) -> "Fact":
+        return cls(
+            **{c: getattr(fact, c) for c in ("kind", "label", "text", "organization", "start", "end", "in_cv")},
+            id=str(fact.id),
+            parent_id=str(fact.parent_id) if fact.parent_id else None,
+            english=fact.english or None,
+            english_ok=fact.english_ok,
+            check_numbers=numbers_differ(fact),
+        )
+
 
 class StoredCv(BaseModel):
     kind: str
@@ -58,7 +72,7 @@ class StoredCv(BaseModel):
 class State(BaseModel):
     step: Step
     problem: str
-    english: Literal["working", "missing", "ready"]  # missing: it couldn't be made, and the CV isn't in English
+    english: EnglishStatus
     facts: list[Fact]
     unclear: list[Unclear]
     search: Search

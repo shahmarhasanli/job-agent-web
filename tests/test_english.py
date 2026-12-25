@@ -1,9 +1,14 @@
 import json
+import re
+from io import BytesIO
 
 import pytest
+from docx import Document
+from pypdf import PdfReader
 from sqlalchemy import select, update
 
 from app.core import db, queue
+from app.features.applications.models import Application
 from app.features.auth.models import User
 from app.features.profile import english
 from app.features.profile.models import FactKind, ProfileFact
@@ -204,3 +209,142 @@ def test_rows_from_before_are_waiting(person, ai):
     with db.owned_session(person.id) as s:
         facts = list(s.scalars(select(ProfileFact)))
     assert len(english.waiting(facts)) == len(facts) - 2  # not the name and the email
+
+
+# ---------- in applications ----------
+
+
+def words_of(data: bytes) -> str:
+    return "\n".join(p.text for p in Document(BytesIO(data)).paragraphs)
+
+
+def pdf_words(data: bytes) -> str:
+    return " ".join(" ".join(page.extract_text() for page in PdfReader(BytesIO(data)).pages).split())
+
+
+def application(client, job: int) -> dict:
+    return client.get(f"/api/applications/{job}").json()
+
+
+def download(client, job: int, name: str = "cv.docx"):
+    return client.get(f"/api/applications/{job}/files/{name}")
+
+
+def written(_, given: dict) -> dict:
+    """An application, by the numbers in the facts the AI got."""
+    number = {text: int(n) for n, text in re.findall(r"\[(\d+)\] \w+[^:]*: (.*?)(?: \(.*\))?$", given["facts"], re.M)}
+    bullet = {"fact_id": number["Prepare monthly VAT returns"], "text": "Prepare VAT returns every month"}
+    skills = [n for text, n in number.items() if text == "1C, Excel"]
+    return {
+        "headline_id": number["Chief Accountant"],
+        "summary": "Chief Accountant in Baku.",
+        "skill_ids": skills,
+        "bullets": [bullet],
+        "letter": "I prepare monthly VAT returns.",
+    }
+
+
+def prepare(client, job: int) -> dict:
+    assert client.post(f"/api/applications/{job}/prepare").status_code == 202
+    while queue.run_next():
+        pass
+    return application(client, job)
+
+
+OWN_WORDS = ("mühasib", "mart", "hazırda", "bakalavr", "Proqramlar", "Dillər", "Bakı", "əmək")
+
+
+def confirm_all(client) -> None:
+    seen = [f["id"] for f in state(client)["facts"] if f["english"]]
+    assert client.post("/api/guide/confirm", json={"english": seen}).status_code == 204
+
+
+@pytest.mark.parametrize("with_ai", [True, False])
+def test_the_whole_cv_is_in_english(person, ai, add, with_ai):
+    (job,) = add({"company": "Acme"})
+    assert queue.run_next()
+    confirm_all(person)
+    ai.answers = [written if with_ai else fakes.OFF]
+    found = prepare(person, job)
+    assert found["by_ai"] is with_ai and found["english_lines"] == [] and found["unsupported"] == {}
+    for text in (words_of(download(person, job).content), pdf_words(download(person, job, "cv.pdf").content)):
+        for word in (
+            "Chief Accountant",
+            "March 2018",
+            "Present",
+            "Bachelor's degree in Accounting",
+            "Baku, Azerbaijan",
+        ):
+            assert word in text
+        assert "Software" in text and "Azerbaijani, English (intermediate)" in text
+        assert not [w for w in OWN_WORDS if w.casefold() in text.casefold()]
+        assert "Xəzər Mebel MMC" in text and "Abşeron İqtisad Universiteti" in text  # names stay
+    if with_ai:
+        sent_facts = next(a["facts"] for a in ai.asked if a["workflow"] == "write-application")
+        assert "Chief Accountant" in sent_facts and "mühasib" not in sent_facts.casefold()
+
+
+def test_a_download_waits_until_the_english_lines_were_seen(person, ai, add):
+    """Translated only when the application was written, so the person hasn't seen it."""
+    (job,) = add({})
+    person.post("/api/guide/confirm")
+    ai.answers = [written]
+    found = prepare(person, job)
+    lines = {f["text"]: f["english"]["text"] for f in found["english_lines"]}
+    assert lines["Baş mühasib"] == "Chief Accountant" and found["draft"]["letter"]
+    for name in ("cv.docx", "cv.pdf", "letter.docx"):
+        assert download(person, job, name).json()["detail"]["code"] == "english_unconfirmed"
+    ids = [f["id"] for f in found["english_lines"]]
+    assert person.post("/api/profile/english/confirm", json={"ids": ids[1:]}).status_code == 204
+    assert [f["id"] for f in application(person, job)["english_lines"]] == ids[:1]
+    assert person.post("/api/profile/english/confirm", json={"ids": ids}).status_code == 204
+    assert application(person, job)["english_lines"] == [] and download(person, job).status_code == 200
+
+
+def test_nobody_confirms_the_lines_of_someone_else(person, browser):
+    assert queue.run_next()
+    ids = [f["id"] for f in state(person)["facts"] if f["english"]]
+    assert browser("other@example.com").post("/api/profile/english/confirm", json={"ids": ids}).status_code == 204
+    assert not any(f["english_ok"] for f in state(person)["facts"])
+
+
+def test_without_any_english_version_the_cv_is_as_it_was(person, ai, add):
+    (job,) = add({})
+    person.post("/api/guide/confirm")
+    ai.answers = [fakes.OFF]
+    found = prepare(person, job)
+    assert found["english"] == "missing" and "Baş mühasib" in [f["text"] for f in found["english_lines"]]
+    assert "Baş mühasib" in words_of(download(person, job).content)
+
+    ai.answers = [written]  # AI is back: the lines copied from the CV follow
+    person.post("/api/profile/english")
+    assert queue.run_next()
+    found = application(person, job)
+    assert found["english"] == "ready" and "Prepare monthly VAT returns" in [
+        b["text"] for b in found["draft"]["bullets"]
+    ]
+    confirm_all(person)
+    text = words_of(download(person, job).content)
+    assert "Prepare monthly VAT returns" in text and "ƏDV" not in text
+
+
+def test_a_corrected_english_line_reaches_the_application(person, ai, add):
+    first, second = add({}, {})
+    assert queue.run_next()
+    confirm_all(person)
+    ai.answers = [fakes.OFF]
+    prepare(person, first)
+    with db.owned_session(person.id) as s:
+        s.add(Application(job_id=second))  # nothing is written yet
+    fact = line(person, "Hər ay ƏDV bəyannaməsini hazırlayıram")["id"]
+    changed = {"text": "File monthly VAT returns"}
+    assert person.put(f"/api/profile/facts/{fact}/english", json=changed).status_code == 204
+    assert "File monthly VAT returns" in [b["text"] for b in application(person, first)["draft"]["bullets"]]
+    assert "File monthly VAT returns" in words_of(download(person, first).content)
+
+
+def test_an_english_cv_has_nothing_to_confirm(ana, ai, add):
+    (job,) = add({})
+    ai.answers = [fakes.OFF]
+    found = prepare(ana, job)
+    assert found["english"] == "ready" and found["english_lines"] == [] and download(ana, job).status_code == 200

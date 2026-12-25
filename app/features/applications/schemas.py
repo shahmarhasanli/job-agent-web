@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field, StringConstraints
 
 from app.features.applications.tailor import Draft
+from app.features.guide.schemas import EnglishStatus, Fact
 from app.features.matching.schemas import JobCard
 
 Stage = Literal["", "applied", "replied", "interview", "offer", "rejected"]
@@ -62,6 +63,8 @@ class ApplicationState(BaseModel):
     sections: list[Section]
     unsupported: dict[str, list[str]]
     letter_to_copy: str
+    english: EnglishStatus
+    english_lines: list[Fact]  # to confirm before a download, or without an English version yet
     questions: list[FormQuestion]
     stage: Stage
     opened_at: datetime | None

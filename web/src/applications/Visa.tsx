@@ -4,7 +4,7 @@ import { Button, Copy } from "../parts";
 import type { PartProps } from "./Application";
 
 /** Only for jobs whose advert doesn't promise help: a question to send before applying. */
-export function Visa({ state, act }: PartProps) {
+export function Visa({ state, unseen, act }: PartProps) {
   const { t, language } = useI18n();
   const { visa, job } = state;
   if ((job.relocation === "help" && !visa.asked_at) || state.stage) return null;
@@ -19,7 +19,7 @@ export function Visa({ state, act }: PartProps) {
             <p>{t(job.relocation === "none" ? "app_visa_none" : "app_visa_text")}</p>
             <blockquote>{visa.message}</blockquote>
             <div className="row">
-              <Copy text={visa.message} />
+              <Copy text={visa.message} disabled={unseen} />
               <Button kind="quiet" onClick={say("asked")}>
                 {t("app_visa_sent")}
               </Button>

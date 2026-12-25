@@ -36,7 +36,8 @@ In development, sign-in codes appear in the API's log instead of an email.
   facts, each looked up in the CV), `wishes.py` (typed wishes to settings), `cv_file.py` (the stored CV),
   `service.py` (which step comes next).
 - `app/features/profile/`: the facts and saved answers. `english.py` makes the English version of each line in the worker;
-  the person confirms it with their own words.
+  the person confirms it with their own words. Applications use `in_english()` copies of the facts, and nothing can be
+  downloaded while an English line is unconfirmed.
 - `app/features/jobs/`: jobs shared by everyone. `companies.csv` is the approved list, `sources/` has one file per
   public feed, `service.py` stores what they return and closes jobs that disappear.
 - `app/features/matching/`: `ranking.py` sorts jobs for free, `scoring.py` has the AI judge the best ones,

@@ -239,7 +239,8 @@ def test_a_short_outage_of_the_ai_gets_one_more_try(ana, ai, outbox, monkeypatch
     outbox.clear()
     ai.answers = [fakes.failed(error, tokens), {"word": "yes"}]
     assert ask(ana).word == "yes" and len(ai.asked) == 2 and ai.clock.now >= llm.PAUSE
-    assert [(r.purpose, r.tokens) for r in rows()] == [("test", tokens), (second, 3000)]  # one letter counts once
+    # Both can have the same time, so their order says nothing. One letter counts once.
+    assert sorted((r.purpose, r.tokens) for r in rows()) == sorted([("test", tokens), (second, 3000)])
     assert outbox == []  # nothing for the owner to do
 
 

@@ -6,6 +6,7 @@ import { Title } from "../guide/Guide";
 import { Facts } from "../matches/cards";
 import { Button, Notice, useAction } from "../parts";
 import { CvEditor } from "./CvEditor";
+import { EnglishLines } from "./EnglishLines";
 import { LetterEditor } from "./LetterEditor";
 import { Progress } from "./Progress";
 import { Questions } from "./Questions";
@@ -38,7 +39,7 @@ export function Application() {
   }, [id]);
   const start = useCallback(() => void load().catch((e) => setBroken(errorText(e))), [load]);
   useEffect(start, [start]);
-  const working = state?.working;
+  const working = !!state?.working || state?.english === "working";
   useEffect(() => {
     if (!working) return;
     const timer = setInterval(start, POLL);
@@ -90,7 +91,9 @@ export function Application() {
   const approve = (words: string[]) => void act(() => api.approve(id, words));
   const problem = `app_problem_${state.problem}` as Text;
   const settled = () => queue.current;
-  const parts = { state, busy, act, save, settled, approve };
+  // Nothing leaves the site before the person has seen its English version.
+  const unseen = state.english === "working" || state.english_lines.some((f) => f.english);
+  const parts = { state, busy, unseen, act, save, settled, approve };
 
   return (
     <div className="guide application">
@@ -124,6 +127,7 @@ export function Application() {
           {draft && !state.outdated && (
             <>
               {(state.stage || state.opened_at) && <Progress {...parts} />}
+              <EnglishLines {...parts} />
               <CvEditor {...parts} />
               <LetterEditor {...parts} />
               <Questions {...parts} />
@@ -154,7 +158,8 @@ export function Application() {
               kind="danger"
               busy={deleting.busy && t("loading")}
               onClick={async () => {
-                if (await deleting.run(() => api.deleteApplication(id))) void navigate("/applications", { replace: true });
+                if (await deleting.run(() => api.deleteApplication(id)))
+                  void navigate("/applications", { replace: true });
               }}
             >
               {t("app_delete_yes")}
@@ -176,6 +181,8 @@ export function Application() {
 export type PartProps = {
   state: ApplicationState;
   busy: boolean;
+  /** English lines are still being made or wait for a look: no downloads and no copying. */
+  unseen: boolean;
   /** Does something and loads the page's state again. */
   act: (work: () => Promise<unknown>) => Promise<boolean>;
   save: (change: Partial<Draft>) => Promise<boolean>;
@@ -232,4 +239,3 @@ export function Downloads({
     </>
   );
 }
-

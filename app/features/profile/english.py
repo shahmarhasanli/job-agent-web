@@ -100,6 +100,25 @@ def waiting(facts: list[ProfileFact]) -> list[ProfileFact]:
     return [f for f in facts if f.english is None and (f.text or f.start or f.end) and not private(f)]
 
 
+def status(facts: list[ProfileFact], translating: bool) -> str:
+    """working, ready, or missing: it couldn't be made, and the CV isn't in English."""
+    if not waiting(facts):
+        return "ready"
+    if translating:
+        return "working"
+    return "ready" if looks_english(facts) else "missing"
+
+
+def unconfirmed(facts: list[ProfileFact]) -> list[ProfileFact]:
+    return [f for f in facts if f.english and not f.english_ok]
+
+
+def in_english(facts: list[ProfileFact]) -> list[ProfileFact]:
+    """Copies with the English words in place, for everything an employer reads. They are never saved."""
+    columns = [c.key for c in ProfileFact.__table__.columns]
+    return [ProfileFact(**{c: getattr(f, c) for c in columns} | (f.english or {})) for f in facts]
+
+
 def _line(number: int, fact: ProfileFact) -> str:
     given = {"line": number, "kind": fact.kind} | words(fact) | {"organization": fact.organization}
     return json.dumps({k: v for k, v in given.items() if v}, ensure_ascii=False)

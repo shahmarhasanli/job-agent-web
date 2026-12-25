@@ -148,6 +148,7 @@ progress::-moz-progress-bar { background: var(--green); }
 .question { display: grid; gap: 0.625rem; }
 .line { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
 .line + .line, div:has(> .line) + div:has(> .line) { margin-top: 0.625rem; }
+.line + .editor, .editor + .line { margin-top: 0.75rem; }
 .line > div { display: grid; min-width: 0; overflow-wrap: anywhere; }
 .line span { color: var(--soft); }
 .line .button { flex: none; }

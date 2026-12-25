@@ -18,6 +18,17 @@ function inEnglish({ english, kind, start, end }: Fact): string {
   return [text, when.join(" – ")].filter(Boolean).join(", ");
 }
 
+/** The line below the person's own words. */
+export function InEnglish({ fact }: { fact: Fact }) {
+  const { t } = useI18n();
+  if (!fact.english) return null;
+  return (
+    <span className="english">
+      {t("check_english")} <span lang="en">{inEnglish(fact)}</span>
+    </span>
+  );
+}
+
 export function CheckStep({ state, next, refresh, go }: StepProps) {
   const { t } = useI18n();
   const [editing, setEditing] = useState<string | null>(null);
@@ -48,12 +59,6 @@ export function CheckStep({ state, next, refresh, go }: StepProps) {
       }}
     />
   );
-  const translation = (fact: Fact) =>
-    fact.english && (
-      <span className="english">
-        {t("check_english")} <span lang="en">{inEnglish(fact)}</span>
-      </span>
-    );
   /** One line with its edit button, or the editor in its place. `where` keeps two copies of a fact apart. */
   const line = (fact: Fact, where: string) =>
     editing === where + fact.id ? (
@@ -65,7 +70,7 @@ export function CheckStep({ state, next, refresh, go }: StepProps) {
           {(fact.organization || dates(fact)) && (
             <span>{[fact.text && fact.organization, dates(fact)].filter(Boolean).join(", ")}</span>
           )}
-          {translation(fact)}
+          <InEnglish fact={fact} />
         </div>
         <Button
           kind="link"
@@ -172,7 +177,7 @@ export function CheckStep({ state, next, refresh, go }: StepProps) {
           <div>
             {name && <h2>{name.text}</h2>}
             {headline && <p>{headline.text}</p>}
-            {headline && translation(headline)}
+            {headline && <InEnglish fact={headline} />}
           </div>
         )}
         {jobs.length > 0 && (
@@ -190,7 +195,7 @@ export function CheckStep({ state, next, refresh, go }: StepProps) {
               <p key={f.id}>
                 {f.label && <strong>{f.label}: </strong>}
                 {f.text}
-                {translation(f)}
+                <InEnglish fact={f} />
               </p>
             ))}
           </div>
@@ -230,7 +235,7 @@ export function CheckStep({ state, next, refresh, go }: StepProps) {
 type EditorProps = { fact: Fact; english: boolean; close: () => void; saved: () => Promise<void> };
 
 /** With `english`, the English version can be changed or typed too. */
-function Editor({ fact, english, close, saved }: EditorProps) {
+export function Editor({ fact, english, close, saved }: EditorProps) {
   const { t } = useI18n();
   const [change, setChange] = useState({
     text: fact.text,

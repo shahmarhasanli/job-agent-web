@@ -3,12 +3,13 @@ from datetime import timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, StringConstraints
-from sqlalchemy import delete
+from pydantic import BaseModel, Field, StringConstraints
+from sqlalchemy import delete, update
 
 from app.core import db
 from app.core.errors import AppError
 from app.core.ratelimit import enforce
+from app.features.applications import service as applications
 from app.features.auth.models import User
 from app.features.auth.service import current_user
 from app.features.profile import english
@@ -54,7 +55,20 @@ def change_english(fact_id: uuid.UUID, body: EnglishChange, user: User = Depends
         fact = s.get(ProfileFact, fact_id)
         if fact is None or private(fact):
             raise AppError(404, "not_found")
+        before = (fact.english or {}).get("text", fact.text)
         fact.english, fact.english_ok = english.version(fact, body.model_dump()), True
+        applications.english_changed(s, fact, before)
+
+
+class Seen(BaseModel):
+    ids: list[uuid.UUID] = Field(max_length=2000)  # the lines whose English version was on the screen
+
+
+@router.post("/english/confirm", status_code=204)
+def confirm_english(body: Seen, user: User = Depends(current_user)) -> None:
+    with db.owned_session(user.id) as s:
+        seen = ProfileFact.id.in_(body.ids), ProfileFact.english.is_not(None)
+        s.execute(update(ProfileFact).where(*seen).values(english_ok=True))
 
 
 @router.post("/english", status_code=202)

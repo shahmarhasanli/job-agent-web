@@ -46,14 +46,6 @@ def current_search(s: Session, guide: Guide) -> Search:
     return Search.model_validate(saved.settings if saved else guide.suggestion)
 
 
-def _english(facts: list[ProfileFact], translating: bool) -> str:
-    if not english.waiting(facts):
-        return "ready"
-    if translating:
-        return "working"
-    return "ready" if english.looks_english(facts) else "missing"
-
-
 def state(user_id: uuid.UUID) -> State:
     translating = ("english", None) in queue.waiting(user_id)
     with db.owned_session(user_id) as s:
@@ -75,18 +67,8 @@ def _state(s: Session, user_id: uuid.UUID, translating: bool) -> State:
     return State(
         step=_step(guide, facts, saved, unanswered),
         problem="failed" if stopped else guide.problem,
-        english=_english(facts, translating),
-        facts=[
-            Fact(
-                **{c: getattr(f, c) for c in ("kind", "label", "text", "organization", "start", "end", "in_cv")},
-                english=f.english or None,
-                english_ok=f.english_ok,
-                check_numbers=english.numbers_differ(f),
-                id=str(f.id),
-                parent_id=str(f.parent_id) if f.parent_id else None,
-            )
-            for f in facts
-        ],
+        english=english.status(facts, translating),
+        facts=[Fact.of(f) for f in facts],
         unclear=[u if u["fact_id"] in ids else u | {"fact_id": None} for u in guide.unclear],
         search=search,
         questions=unanswered,

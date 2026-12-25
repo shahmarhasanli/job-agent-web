@@ -21,6 +21,15 @@ from scripts import database
 def made_up_application(listed: str, title: str, company: str) -> dict:
     """Uses the numbers that the facts have in this request."""
     facts = {text: int(n) for n, text in re.findall(r"\[(\d+)\] \w+[^:\n]*: ([^(\n]*?)(?: \(.*\))?$", listed, re.M)}
+    if "Chief Accountant" in facts:
+        return {
+            "headline_id": facts["Chief Accountant"],
+            "summary": "Chief Accountant in Baku, with experience in payroll and VAT returns.",
+            "skill_ids": [n for text, n in facts.items() if text == "1C, Excel"],
+            "bullets": [{"fact_id": facts[t], "text": t} for t in ("Prepare monthly VAT returns",) if t in facts],
+            "letter": f"I am applying for the {title} role at {company}.\n\nAt Xəzər Mebel MMC I calculate payroll for "
+            "35 employees and prepare monthly VAT returns.\n\nI would be glad to talk about how I can help.",
+        }
     bullets = {
         "Built a support assistant used by 40 teams": "Built a support assistant that 40 teams use, with Python and FastAPI",
         "Cut answer time from 9 to 2 seconds": "Cut answer time from 9 to 2 seconds",

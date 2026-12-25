@@ -25,10 +25,12 @@ from app.features.applications.schemas import (
     Visa,
 )
 from app.features.applications.tailor import Draft
+from app.features.guide.schemas import Fact
 from app.features.jobs.models import Feed, Job
 from app.features.jobs.sources import SourceError, greenhouse
 from app.features.matching import service as matching
 from app.features.matching.models import UserJob
+from app.features.profile import english
 from app.features.profile.models import FactKind, FactStatus, ProfileFact, SavedAnswer
 
 log = logging.getLogger(__name__)
@@ -48,9 +50,15 @@ def get(s: Session, job_id: int, *, change: bool = False) -> tuple[Application, 
     return row, s.get_one(Job, job_id)
 
 
-def confirmed(s: Session) -> list[ProfileFact]:
+def own(s: Session) -> list[ProfileFact]:
+    """The confirmed facts in the person's own words."""
     query = select(ProfileFact).where(ProfileFact.status == FactStatus.CONFIRMED).order_by(ProfileFact.position)
     return list(s.scalars(query))
+
+
+def confirmed(s: Session) -> list[ProfileFact]:
+    """The same in English, as far as there is an English version. Employers read this."""
+    return english.in_english(own(s))
 
 
 def left_this_month(s: Session, user_id: uuid.UUID) -> int:
@@ -97,6 +105,7 @@ def _read_form(user_id: uuid.UUID, job_id: int) -> None:
 
 def _prepare(user_id: uuid.UUID, job_id: int) -> str:
     _read_form(user_id, job_id)
+    english.fill(user_id)  # what an earlier problem left out; without it the person's own words are used
     with db.owned_session(user_id) as s:
         (row, job), facts, left = get(s, job_id, change=True), confirmed(s), left_this_month(s, user_id)
         row.questions = _prefilled(s, row, facts)
@@ -172,6 +181,21 @@ def save_draft(s: Session, job_id: int, draft: Draft) -> None:
             "bullets": [b for b in draft.bullets if ids.get(b.fact_id) == FactKind.BULLET and b.text.strip()],
         }
     ).model_dump()
+
+
+def english_changed(s: Session, fact: ProfileFact, before: str) -> None:
+    """The person corrected a line's English version, so texts that still show the old one get it too."""
+    after = (fact.english or {}).get("text", fact.text)
+    for row in s.scalars(select(Application).with_for_update()):
+        if not row.draft:
+            continue
+        draft = Draft.model_validate(row.draft)
+        for bullet in draft.bullets:
+            if bullet.fact_id == str(fact.id) and bullet.text == before:
+                bullet.text = after
+        if fact.kind == FactKind.SUMMARY:
+            draft.summary = "\n\n".join(after if p == before else p for p in draft.summary.split("\n\n"))
+        row.draft = draft.model_dump()
 
 
 def paste_questions(s: Session, job_id: int, text: str) -> None:
@@ -279,11 +303,33 @@ def _sections(facts: list[ProfileFact]) -> list[Section]:
     ]
 
 
+def _draft(row: Application, mine: list[ProfileFact], facts: list[ProfileFact]) -> Draft | None:
+    """The person's own words that were copied before there was an English version are replaced by it."""
+    if not row.draft:
+        return None
+    draft = Draft.model_validate(row.draft)
+    texts = {str(a.id): (a.text, b.text) for a, b in zip(mine, facts, strict=True)}
+    for bullet in draft.bullets:
+        before, after = texts.get(bullet.fact_id, ("", ""))
+        if bullet.text == before:
+            bullet.text = after
+    if draft.summary == tailor.original(mine).summary:
+        draft.summary = tailor.original(facts).summary
+    return draft
+
+
+def _english_lines(mine: list[ProfileFact], status: str) -> list[Fact]:
+    lines = english.unconfirmed(mine) + (english.waiting(mine) if status == "missing" else [])
+    return sorted(map(Fact.of, lines), key=lambda f: not f.check_numbers)
+
+
 def state(user_id: uuid.UUID, job_id: int) -> ApplicationState:
-    kinds = {kind for kind, waiting_for in queue.waiting(user_id) if waiting_for == job_id}
+    tasks = queue.waiting(user_id)
+    kinds = {kind for kind, waiting_for in tasks if waiting_for == job_id}
     with db.owned_session(user_id) as s:
-        (row, job), facts = get(s, job_id), confirmed(s)
-        draft = Draft.model_validate(row.draft) if row.draft else None
+        (row, job), mine = get(s, job_id), own(s)
+        facts, status = english.in_english(mine), english.status(mine, ("english", None) in tasks)
+        draft = _draft(row, mine, facts)
         name = next((f.text for f in facts if f.kind == FactKind.CONTACT and f.label == "name"), "")
         letter = "\n\n".join(tailor.paragraphs(draft.letter)) if draft else ""
         return ApplicationState(
@@ -301,6 +347,8 @@ def state(user_id: uuid.UUID, job_id: int) -> ApplicationState:
             sections=_sections(facts),
             unsupported=tailor.check(draft, facts, job, row.approved_words) if draft else {},
             letter_to_copy=f"{render.GREETING}\n\n{letter}\n\n{render.CLOSING}\n{name}" if letter else "",
+            english=status,
+            english_lines=_english_lines(mine, status),
             questions=row.questions,
             stage=row.stage,
             opened_at=row.opened_at,
@@ -359,10 +407,13 @@ def _slug(text: str) -> str:
 def file(user_id: uuid.UUID, job_id: int, document: str, form: str) -> tuple[str, bytes]:
     """The name and content of a file, made now and never stored."""
     with db.owned_session(user_id) as s:
-        (row, job), facts = get(s, job_id), confirmed(s)
-    if not row.draft or _outdated(row, facts):
+        (row, job), mine = get(s, job_id), own(s)
+    facts = english.in_english(mine)
+    draft = _draft(row, mine, facts)
+    if draft is None or _outdated(row, facts):
         raise AppError(409, "not_ready")
-    draft = Draft.model_validate(row.draft)
+    if english.unconfirmed(mine):
+        raise AppError(409, "english_unconfirmed")
     problems = tailor.check(draft, facts, job, row.approved_words)
     concerned = [p for p in problems if (p == "letter") == (document == "letter")]
     if concerned:

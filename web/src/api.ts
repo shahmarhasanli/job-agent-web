@@ -112,6 +112,9 @@ export type ApplicationState = {
   sections: { title: string; organization: string; dates: string; lines: { id: string; original: string }[] }[];
   unsupported: Record<string, string[]>;
   letter_to_copy: string;
+  english: "working" | "missing" | "ready";
+  /** To confirm before a download, or without an English version. */
+  english_lines: Fact[];
   questions: FormQuestion[];
   stage: Stage;
   opened_at: string | null;
@@ -216,6 +219,7 @@ export const api = {
   confirm: (english: string[]) => send("POST", "/guide/confirm", { english }),
   changeEnglish: (id: string, english: English) => send("PUT", `/profile/facts/${id}/english`, english),
   translateAgain: () => send("POST", "/profile/english"),
+  confirmEnglish: (ids: string[]) => send("POST", "/profile/english/confirm", { ids }),
   wishes: async (words: string, current: Search): Promise<Search> =>
     (await send("POST", "/guide/wishes", { words, current })).json(),
   saveSearch: (search: Search) => send("PUT", "/guide/search", search),
