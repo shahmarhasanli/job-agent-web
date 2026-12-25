@@ -17,7 +17,7 @@ from sqlalchemy import ForeignKey, String, func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
-from app.core import db, mail
+from app.core import alerts, db, mail
 from app.core.config import get_settings
 
 log = logging.getLogger(__name__)
@@ -85,13 +85,13 @@ def prices() -> tuple[float, float, float, float]:
     return PRICES[model]
 
 
-def _month() -> datetime:
+def month() -> datetime:
     return db.now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
 
 
 def spent(s: Session, user_id: uuid.UUID | None = None) -> float:
     """USD this month, for one person or for everyone."""
-    query = select(func.coalesce(func.sum(LlmUsage.cost_usd), 0.0)).where(LlmUsage.at >= _month())
+    query = select(func.coalesce(func.sum(LlmUsage.cost_usd), 0.0)).where(LlmUsage.at >= month())
     return s.scalar(query.where(LlmUsage.user_id == user_id) if user_id else query)
 
 
@@ -108,7 +108,7 @@ def this_month(s: Session, user_id: uuid.UUID, purpose: str) -> int:
     """How many paid calls of a kind this person had this month."""
     return s.scalar(
         select(func.count()).where(
-            LlmUsage.user_id == user_id, LlmUsage.purpose == purpose, LlmUsage.cost_usd > 0, LlmUsage.at >= _month()
+            LlmUsage.user_id == user_id, LlmUsage.purpose == purpose, LlmUsage.cost_usd > 0, LlmUsage.at >= month()
         )
     )
 
@@ -151,7 +151,7 @@ def _alert() -> None:
         level = next((a for a in ALERTS if total >= settings.ai_monthly_usd * a / 100), None)
         if level is None:
             return
-        key = f"ai-alert-{_month():%Y-%m}-{level}"
+        key = f"ai-alert-{month():%Y-%m}-{level}"
         first = s.scalar(
             insert(SiteSetting).values(key=key, value="sent").on_conflict_do_nothing().returning(SiteSetting.key)
         )
@@ -201,10 +201,13 @@ def ask[T: BaseModel](
     except (anthropic.BadRequestError, anthropic.RequestTooLargeError, anthropic.UnprocessableEntityError) as e:
         _settle(usage_id, None)
         log.warning("Claude refused a %s request: %s %s", purpose, e.status_code, e.type)
-        raise LlmError(Problem.UNAVAILABLE if "credit balance" in e.message else Problem.FAILED) from e
+        if "credit balance" not in e.message:
+            raise LlmError(Problem.FAILED) from e
+        alerts.tell("Claude has no credit left", "The Claude account needs credit. Until then, AI steps don't work.")
+        raise LlmError(Problem.UNAVAILABLE) from e
     except (anthropic.AnthropicError, TypeError) as e:  # TypeError: the library found no key
         _settle(usage_id, None)
-        log.warning("Claude can't be used: %s", type(e).__name__)
+        alerts.tell("Claude can't be used", f"A request to Claude ended with {type(e).__name__}.")
         raise LlmError(Problem.UNAVAILABLE) from e
     _settle(usage_id, response.usage)
     _alert()

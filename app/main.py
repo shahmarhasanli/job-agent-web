@@ -1,13 +1,18 @@
 from contextlib import asynccontextmanager
+from datetime import date
 
 from fastapi import FastAPI, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from sqlalchemy import text
+from pydantic import BaseModel
 
-from app.core import db
-from app.core.config import get_settings
+from app.core import alerts, db, pages, worker_life
+from app.core.config import ROOT, get_settings
+from app.core.errors import AppError
+from app.core.ratelimit import Flood, client_ip
 from app.features.account.router import router as account
+from app.features.admin.router import router as admin
 from app.features.applications.router import router as applications
 from app.features.auth.google import router as google
 from app.features.auth.router import router as auth
@@ -15,8 +20,20 @@ from app.features.guide.router import router as guide
 from app.features.matching.router import router as matching
 from app.features.profile.router import router as profile
 
+DIST = ROOT / "web" / "dist"
+UPLOAD = "/api/guide/cv"
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
-MAX_BODY = 6_000_000  # a CV and a little more
+MAX_BODY = 500_000  # the longest pasted CV and a little more
+MAX_FILE = 6_000_000
+HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "same-origin",
+    "X-Frame-Options": "DENY",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
+    "Cache-Control": "no-store",
+}
+flood = Flood(600)  # a minute from one address, which a whole office or phone network may share
 
 
 @asynccontextmanager
@@ -34,7 +51,7 @@ app = FastAPI(
     redoc_url=None,
     openapi_url=None if get_settings().production else "/api/openapi.json",
 )
-for router in (auth, google, account, guide, profile, matching, applications):
+for router in (auth, google, account, guide, profile, matching, applications, admin):
     app.include_router(router)
 
 
@@ -44,12 +61,23 @@ async def protect(request: Request, call_next):
     origin = request.headers.get("origin")
     if request.method not in SAFE_METHODS and origin and origin != get_settings().public_url:
         return JSONResponse({"detail": {"code": "wrong_site"}}, 403)
-    if int(request.headers.get("content-length") or 0) > MAX_BODY:
+    if "transfer-encoding" in request.headers:  # a body without a size; browsers always send the size
+        return JSONResponse({"detail": {"code": "invalid"}}, 411)
+    if int(request.headers.get("content-length") or 0) > (MAX_FILE if request.url.path == UPLOAD else MAX_BODY):
         return JSONResponse({"detail": {"code": "file_too_big"}}, 413)
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["Referrer-Policy"] = "same-origin"
-    response.headers["Cache-Control"] = "no-store"
+    if request.url.path.startswith("/api/") and not flood.allows(client_ip(request)):
+        return JSONResponse({"detail": {"code": "too_many_tries"}}, 429, {"Retry-After": "60"})
+    try:
+        response = await call_next(request)
+    except Exception as e:
+        # The path without its numbers: the same trouble with another job is the same trouble.
+        where = f"{request.method} {getattr(request.scope.get('route'), 'path', 'unknown')}"
+        await run_in_threadpool(alerts.failed, where, e)
+        response = JSONResponse({"detail": {"code": "other"}}, 500)
+    for name, value in HEADERS.items():
+        response.headers.setdefault(name, value)
+    if get_settings().production:
+        response.headers["Strict-Transport-Security"] = "max-age=31536000"
     return response
 
 
@@ -60,8 +88,35 @@ async def invalid(_request: Request, error: RequestValidationError) -> JSONRespo
     return JSONResponse({"detail": {"code": "invalid", "fields": fields}}, 422)
 
 
+class Site(BaseModel):
+    """Who runs the site, for the privacy and terms pages."""
+
+    operator: str
+    address: str
+    contact: str
+    reviewed_on: date | None
+
+
 @app.get("/api/health")
 def health() -> dict[str, bool]:
+    """For a monitor outside: 503 when the worker stands still, 500 without the database."""
     with db.session() as s:
-        s.execute(text("SELECT 1"))
+        working = worker_life.is_alive(s)
+    if not working:
+        raise AppError(503, "worker_silent")
     return {"ok": True}
+
+
+@app.get("/api/site")
+def site() -> Site:
+    settings = get_settings()
+    return Site(
+        operator=settings.operator_name,
+        address=settings.operator_address,
+        contact=settings.contact_email,
+        reviewed_on=settings.legal_reviewed_on,
+    )
+
+
+if (DIST / "index.html").exists():
+    app.include_router(pages.router(DIST))  # last, because it answers every address that is left

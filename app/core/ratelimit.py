@@ -3,7 +3,10 @@
 Windows are fixed, so in the worst case someone gets two windows' worth in a row.
 """
 
+import time
+from collections import Counter
 from datetime import datetime, timedelta
+from ipaddress import ip_address, ip_network
 
 from fastapi import Request
 from sqlalchemy import String
@@ -42,4 +45,24 @@ def enforce(name: str, subject: str, limit: int, window: timedelta) -> None:
 
 def client_ip(request: Request) -> str:
     # Behind a proxy, start uvicorn with --proxy-headers and --forwarded-allow-ips.
-    return request.client.host if request.client else "unknown"
+    host = request.client.host if request.client else "unknown"
+    try:
+        address = ip_address(host)
+    except ValueError:
+        return host
+    # One home or phone has billions of IPv6 addresses, all with the same first half.
+    return str(ip_network((address, 64), strict=False)) if address.version == 6 else host
+
+
+class Flood:
+    """Stops one address from sending more than `limit` requests a minute. Counts in memory, so it costs nothing."""
+
+    def __init__(self, limit: int):
+        self.limit, self.minute, self.counts = limit, 0, Counter()
+
+    def allows(self, address: str) -> bool:
+        minute = int(time.time() // 60)
+        if minute != self.minute:
+            self.minute, self.counts = minute, Counter()
+        self.counts[address] += 1
+        return self.counts[address] <= self.limit

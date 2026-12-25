@@ -8,7 +8,6 @@ from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.orm import Session
 
 from app.core import db
-from app.core.config import get_settings
 from app.core.ownership import OwnershipError, bind
 from app.features.account.router import owned_models
 from app.features.applications.models import Application
@@ -196,8 +195,3 @@ def test_language_is_kept(browser):
     assert ana.patch("/api/account", json={"language": "az"}).status_code == 204
     assert ana.get("/api/account").json()["language"] == "az"
     assert ana.patch("/api/account", json={"language": "xx"}).status_code == 422
-
-
-def test_health(browser):
-    assert browser().get("/api/health").json() == {"ok": True}
-    assert not get_settings().production

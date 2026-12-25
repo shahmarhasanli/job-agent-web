@@ -1,4 +1,3 @@
-import logging
 from datetime import timedelta
 from typing import Literal
 from urllib.parse import quote
@@ -6,7 +5,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, Response
 from sqlalchemy import delete
 
-from app.core import db, llm, queue
+from app.core import alerts, db, llm, queue
 from app.core.errors import AppError
 from app.core.ratelimit import enforce
 from app.features.applications import questions, service
@@ -26,7 +25,6 @@ from app.features.applications.tailor import Draft
 from app.features.auth.models import User
 from app.features.auth.service import current_user
 
-log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/applications", tags=["applications"])
 TYPES = {
     "pdf": "application/pdf",
@@ -124,7 +122,7 @@ def download(
     try:
         name, content = service.file(user.id, job_id, document, form)
     except PdfFailed as e:
-        log.error("A PDF couldn't be made: %s", e)
+        alerts.failed("Making a PDF", e)
         raise AppError(503, "pdf_failed") from None
     headers = {"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"}
     return Response(content, media_type=TYPES[form], headers=headers)

@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { api } from "../api";
 import { useI18n, type Text } from "../i18n";
+import { LegalLinks } from "../legal/Legal";
 import { Button, LanguagePicker, Notice, useAction } from "../parts";
 
 const GOOGLE_ERRORS: Record<string, Text> = {
@@ -46,6 +47,7 @@ export function SignIn({ onSignedIn, deleted }: { onSignedIn: () => Promise<void
           <Form onSignedIn={onSignedIn} />
         </section>
       </main>
+      <LegalLinks />
     </div>
   );
 }
@@ -164,6 +166,9 @@ function Form({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
       <Button type="submit" disabled={!email.trim()} busy={busy && t("signin_sending")}>
         {t("signin_send")}
       </Button>
+      <p className="hint">
+        {t("signin_agree")} <Link to="/terms">{t("legal_terms")}</Link> · <Link to="/privacy">{t("legal_privacy")}</Link>
+      </p>
     </form>
   );
 }

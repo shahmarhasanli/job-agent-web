@@ -30,7 +30,7 @@ def test_sign_in_and_out(browser, outbox):
     assert answer.status_code == 204
     cookie = answer.headers["set-cookie"].lower()
     assert "httponly" in cookie and "samesite=lax" in cookie
-    assert ana.get("/api/account").json() == {"email": ANA, "name": "", "language": "az"}
+    assert ana.get("/api/account").json() == {"email": ANA, "name": "", "language": "az", "admin": False}
 
     token = ana.cookies["jobweb_session"]
     assert ana.post("/api/auth/sign-out").status_code == 204

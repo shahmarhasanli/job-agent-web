@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from app.core import db
 from app.core.config import get_settings
 from app.core.errors import AppError
+from app.core.ratelimit import client_ip
 from app.features.auth import service
 from app.features.auth.models import User
 
@@ -92,14 +93,14 @@ def exchange(code: str, verifier: str) -> dict:
     return id_token.verify_oauth2_token(answer.json()["id_token"], GoogleRequest(), settings.google_client_id)
 
 
-def user_for(s: Session, claims: dict) -> User:
+def user_for(s: Session, claims: dict, address: str) -> User:
     if user := s.scalars(select(User).where(User.google_id == claims["sub"])).first():
         return user
     email = claims["email"].lower()
     # Google vouches only for addresses it hosts. Others may have changed hands since Google checked them.
     if not claims.get("email_verified") or not (email.endswith("@gmail.com") or claims.get("hd")):
         raise NotLinked
-    user = service.user_for_email(s, email)
+    user = service.user_for_email(s, email, address)
     if user.google_id:
         raise NotLinked  # a different Google account already uses this address
     user.google_id = claims["sub"]
@@ -120,7 +121,7 @@ def callback(request: Request, state: str = "", code: str = "") -> RedirectRespo
             return _back("failed")
         response = _back()
         with db.session() as s:
-            service.start_session(s, user_for(s, claims), response)
+            service.start_session(s, user_for(s, claims, client_ip(request)), response)
         return response
     except NotLinked:
         return _back("use_email")

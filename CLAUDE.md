@@ -13,6 +13,7 @@ uv run python -m scripts.serve              # API on 8010 with the worker; start
 npm --prefix web run dev                    # pages on 5174
 uv run python -m scripts.serve --made-up-ai # API that needs no Claude; every CV is the same made-up person
 uv run python -m evals.check --spend 4      # real Claude on made-up CVs. Costs money: ask first.
+uv run python -m scripts.backup make backups    # then: check <file>, which restores it into a temporary database
 uv run ruff check . ; uv run ruff format .
 uv run pytest                               # needs the local database
 npm --prefix web run build ; npm --prefix web test
@@ -26,6 +27,7 @@ In development, sign-in codes appear in the API's log instead of an email.
 - `app/core/`: `ownership.py` (keeps people's data apart), `db.py`, `ratelimit.py`, `mail.py`, `config.py`,
   `llm.py` (the only place that calls Claude; holds the cost limits), `queue.py` (slow work for the worker; a feature
   registers a handler for its kind).
+  `alerts.py` (errors by email, without personal data), `pages.py` (serves `web/dist`), `worker_life.py`.
 - `app/features/<name>/`: one folder per feature. `app/models.py` lists every table; add new models there.
 - `app/features/guide/`: `extract.py` + `parse_file.py` (file to text, in its own process), `cv_reader.py` (text to
   facts, each looked up in the CV), `wishes.py` (typed wishes to settings), `service.py` (which step comes next).
@@ -36,11 +38,14 @@ In development, sign-in codes appear in the API's log instead of an email.
 - `app/features/applications/`: `tailor.py` (CV and letter from confirmed facts), `verify.py` (finds claims the facts
   don't support; English only), `questions.py` (the form's questions), `render.py` (Word, and PDF with an offline Chrome),
   `messages.py` (visa question, follow-up), `service.py` (steps, limits, reminders).
+- `app/features/admin/`: counts and cost for the owner. `site_steps()` in migration 0005 counts across people.
+- `app/features/account/retention.py`: deletes expired codes and unused accounts.
 - `app/worker.py`: fetches hourly, scores and writes applications. `scripts/serve.py` runs it inside the API in development.
 - `evals/`: made-up CVs with what must be found in them. `tests/test_cvs.py` runs them without Claude.
 - `migrations/security.py`: `owned()` or `shared()` must be called for every new table.
+- `docs/launch.md`: launch checklist, server setup, backups.
 - `web/src/`: `texts/` (en, az), `i18n.tsx`, `api.ts` (calls), `parts.tsx` (shared parts), `guide/`, `matches/`,
-  `applications/`, `pages/`.
+  `applications/`, `legal/` (privacy, terms, AI), `pages/`.
 
 ## Rules
 
@@ -49,6 +54,10 @@ In development, sign-in codes appear in the API's log instead of an email.
 - The app connects as `jobweb_app`, never as the database owner. It refuses to start otherwise.
 - Never log or return a CV, an email address or a code. The development email log is the only exception.
 - CVs, adverts and typed text are untrusted. Never give the model tools while it reads them. Never invent a fact.
+- Log or email an unexpected error only through `alerts.failed`, which leaves out its message.
+- The owner's page shows counts and cost only, never one person. Never share scores with employers.
+- `web/src/legal/` must match what the code does. A new kind of data, service or storage time changes it in both
+  languages, and needs a new legal review.
 - The site never submits an application.
 - A claim that `verify.py` finds must be confirmed by the person or removed before a download. Personal and legal
   questions on a form are never sent to Claude, answered or stored.

@@ -218,3 +218,16 @@ select {
 .page .guide section.next, .page section.next { padding: 1rem 1.25rem; border: 1px solid #b9d3c8; border-radius: 1rem; background: var(--green-pale); }
 .page section.next p { flex: 1 1 14rem; color: var(--green-dark); font-weight: 600; }
 .application > .title + p, .application > .title + p + p { margin-top: -0.75rem; }
+
+/* Legal and owner's pages */
+.legal-links { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; justify-content: center; padding: 1.5rem 1.25rem 2.5rem; }
+.legal-links a { padding: 0.5rem 0; color: var(--soft); }
+.page.legal section.plain { display: grid; gap: 0.625rem; padding: 0; border: 0; background: none; }
+.page.legal h1:focus { outline: none; }
+.admin { display: grid; gap: 1.25rem; width: 100%; }
+.page .admin section { display: grid; gap: 0.75rem; justify-content: stretch; }
+.admin dl { display: grid; margin: 0; }
+.admin dl > div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.5rem 0; border-top: 1px solid var(--line); }
+.admin dd { margin: 0; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.admin .share { display: inline-block; min-width: 3.25rem; color: var(--soft); font-weight: 400; }
+.admin progress { width: 100%; }

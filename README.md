@@ -44,6 +44,11 @@ Claude writes 3 a month for each person. After that, or without Claude, people g
 it. Word and PDF files are made when someone downloads them and are never stored. PDFs need Chrome, Chromium or Edge
 on the computer that runs the API; without one, the Word file still works.
 
+## Before strangers use it
+
+`docs/launch.md` has the launch checklist, the server's setup, and how to make, test and restore a backup. After
+`npm --prefix web run build` the API also serves the pages, so a server needs no second program for them.
+
 ## Settings
 
 Environment variables. Development needs none; production refuses to start without the first group.
@@ -57,8 +62,11 @@ Environment variables. Development needs none; production refuses to start witho
 | `JOBWEB_SMTP_HOST`, `JOBWEB_SMTP_PORT`, `JOBWEB_SMTP_USER`, `JOBWEB_SMTP_PASSWORD`, `JOBWEB_EMAIL_FROM` | sending the codes |
 | `JOBWEB_OWNER_DATABASE_URL` | the database owner, only for `uv run alembic upgrade head` |
 | `ANTHROPIC_API_KEY` | Claude, on a server |
-| `JOBWEB_ADMIN_EMAIL` | hears when half and 80% of the month's AI money is used |
+| `JOBWEB_ADMIN_EMAIL` | the owner: hears about errors and when half and 80% of the month's AI money is used, and sees the owner's page under Account |
+| `JOBWEB_OPERATOR_NAME`, `JOBWEB_OPERATOR_ADDRESS`, `JOBWEB_CONTACT_EMAIL` | who runs the site, for the privacy and terms pages |
+| `JOBWEB_LEGAL_REVIEWED_ON` | the day a lawyer approved those pages, such as `2027-01-15`; without it they say "draft" |
 | `JOBWEB_AI_MONTHLY_USD`, `JOBWEB_AI_PERSON_MONTHLY_USD` | optional: the most AI may cost a month, for the site (100) and per person (3) |
 | `JOBWEB_GOOGLE_CLIENT_ID`, `JOBWEB_GOOGLE_CLIENT_SECRET` | optional: shows "Continue with Google" |
 | `JOBWEB_CHROME_PATH` | optional: Chrome or Chromium, when it isn't in a usual place |
+| `JOBWEB_RESTORE_DATABASE_URL` | optional: the server where `scripts.backup check` restores a copy |
 | `JOBWEB_POSTGRES_BIN` | optional, development: PostgreSQL's `bin` folder |

@@ -11,7 +11,7 @@ from sqlalchemy import ForeignKey, String, UniqueConstraint, delete, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Mapped, aliased, mapped_column
 
-from app.core import db
+from app.core import alerts, db
 
 log = logging.getLogger(__name__)
 BEAT = 30  # seconds between two signs of life
@@ -85,8 +85,7 @@ def run_next() -> bool:
     try:
         problem = handler.run(task.user_id, task.job_id)
     except Exception as e:
-        # Not the message: it can contain personal data.
-        log.error("A %s task failed: %s", task.kind, type(e).__name__)
+        alerts.failed(f"A {task.kind} task", e)
         problem = "failed"
     finally:
         done.set()

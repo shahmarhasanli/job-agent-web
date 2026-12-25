@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { Link } from "react-router";
 import { api, type Account } from "../api";
 import { useI18n } from "../i18n";
 import { Button, LanguagePicker, Notice, useAction } from "../parts";
@@ -24,6 +25,7 @@ export function AccountPage({ account, onSignedOut }: Props) {
   return (
     <>
       <h1>{t("account_title")}</h1>
+      {account.admin && <Link to="/admin">{t("admin_title")}</Link>}
       <section>
         <div>
           <h2>{t("account_email")}</h2>
