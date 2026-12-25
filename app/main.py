@@ -8,6 +8,7 @@ from sqlalchemy import text
 from app.core import db
 from app.core.config import get_settings
 from app.features.account.router import router as account
+from app.features.applications.router import router as applications
 from app.features.auth.google import router as google
 from app.features.auth.router import router as auth
 from app.features.guide.router import router as guide
@@ -33,7 +34,7 @@ app = FastAPI(
     redoc_url=None,
     openapi_url=None if get_settings().production else "/api/openapi.json",
 )
-for router in (auth, google, account, guide, profile, matching):
+for router in (auth, google, account, guide, profile, matching, applications):
     app.include_router(router)
 
 

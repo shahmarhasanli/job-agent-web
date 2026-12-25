@@ -12,13 +12,20 @@ for name in [n for n in os.environ if n.startswith("JOBWEB_") and n not in KEEP]
 import httpx  # noqa: E402
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
-from sqlalchemy import create_engine, text  # noqa: E402
+from sqlalchemy import (  # noqa: E402
+    create_engine,
+    select,  # noqa: E402
+    text,
+)
 
 from app.core import db, llm, mail  # noqa: E402
 from app.core.config import get_settings  # noqa: E402
+from app.features.auth.models import User  # noqa: E402
+from app.features.jobs.models import Feed, Job  # noqa: E402
 from app.features.jobs.sources import base  # noqa: E402
 from app.features.matching import ranking  # noqa: E402
 from app.main import app  # noqa: E402
+from tests import fakes  # noqa: E402
 from tests.fakes import Boards, Claude  # noqa: E402
 
 
@@ -92,3 +99,54 @@ def browser(outbox):
 
 def code_in(outbox: list) -> str:
     return re.search(r"\d{6}", outbox[-1][1])[0]
+
+
+@pytest.fixture
+def add():
+    """Adds open jobs. Each is a dict of what differs from a job that fits."""
+
+    def make(*jobs: dict) -> list[int]:
+        base = {
+            "title": "AI Engineer",
+            "location": "Berlin",
+            "workplace": "remote",
+            "salary": "",
+            "description": "Python",
+            "relocation": "unstated",
+            "relocation_quote": "",
+            "content_hash": "",
+            "posted_at": db.now(),
+        }
+        with db.session() as s:
+            feed = s.scalars(select(Feed)).first() or Feed(source="lever", board="x", name="X")
+            s.add(feed)
+            s.flush()
+            count = len(s.scalars(select(Job.id)).all())
+            rows = [
+                Job(
+                    feed_id=feed.id,
+                    external_id=str(n),
+                    **{"url": f"https://example.com/{n}", "company": f"Company {n}"} | base | job,
+                )
+                for n, job in enumerate(jobs, count + 1)
+            ]
+            s.add_all(rows)
+            s.flush()
+            ranking.forget()
+            return [r.id for r in rows]
+
+    return make
+
+
+@pytest.fixture
+def ana(browser, claude):
+    """Someone who finished the start."""
+    client = browser("ana@example.com")
+    client.post("/api/guide/text", json={"text": fakes.CV})
+    client.post("/api/guide/confirm")
+    client.put("/api/guide/search", json=fakes.SEARCH)
+    claude.asked.clear()
+    claude.answers = [fakes.VERDICT]
+    with db.session() as s:
+        client.id = s.scalars(select(User.id)).one()
+    return client

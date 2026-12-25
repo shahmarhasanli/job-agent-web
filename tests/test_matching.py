@@ -6,68 +6,15 @@ import pytest
 from sqlalchemy import select, update
 
 from app import worker
-from app.core import db
+from app.core import db, queue
 from app.core.config import get_settings
 from app.core.llm import LlmUsage
-from app.features.auth.models import User
 from app.features.guide.schemas import Search
-from app.features.jobs.models import Feed, Job
-from app.features.matching import ranking, scoring, service
-from app.features.matching.models import Task, UserJob
+from app.features.jobs.models import Job
+from app.features.matching import ranking, scoring
+from app.features.matching.models import UserJob
 from tests import fakes
-
-SEARCH = {"titles": ["AI Engineer"], "skills": ["Python", "FastAPI"], "regions": ["europe"], "workplaces": ["remote"]}
-
-
-@pytest.fixture
-def add():
-    """Adds open jobs. Each is a dict of what differs from a job that fits."""
-
-    def make(*jobs: dict) -> list[int]:
-        base = {
-            "title": "AI Engineer",
-            "location": "Berlin",
-            "workplace": "remote",
-            "salary": "",
-            "description": "Python",
-            "relocation": "unstated",
-            "relocation_quote": "",
-            "content_hash": "",
-            "posted_at": db.now(),
-        }
-        with db.session() as s:
-            feed = s.scalars(select(Feed)).first() or Feed(source="lever", board="x", name="X")
-            s.add(feed)
-            s.flush()
-            count = len(s.scalars(select(Job.id)).all())
-            rows = [
-                Job(
-                    feed_id=feed.id,
-                    external_id=str(n),
-                    **{"url": f"https://example.com/{n}", "company": f"Company {n}"} | base | job,
-                )
-                for n, job in enumerate(jobs, count + 1)
-            ]
-            s.add_all(rows)
-            s.flush()
-            ranking.forget()
-            return [r.id for r in rows]
-
-    return make
-
-
-@pytest.fixture
-def ana(browser, claude):
-    """Someone who finished the start."""
-    client = browser("ana@example.com")
-    client.post("/api/guide/text", json={"text": fakes.CV})
-    client.post("/api/guide/confirm")
-    client.put("/api/guide/search", json=SEARCH)
-    claude.asked.clear()
-    claude.answers = [fakes.VERDICT]
-    with db.session() as s:
-        client.id = s.scalars(select(User.id)).one()
-    return client
+from tests.fakes import SEARCH
 
 
 def titles(search: dict) -> list[str]:
@@ -80,7 +27,7 @@ def get(client) -> dict:
 
 def find(client) -> dict:
     assert client.post("/api/matches/find").status_code == 202
-    assert service.run_next()
+    assert queue.run_next()
     return get(client)
 
 
@@ -154,7 +101,7 @@ def test_first_matches(ana, add, claude):
     ana.post("/api/matches/find")
     ana.post("/api/matches/find")  # pressing twice changes nothing
     assert get(ana)["working"]
-    assert service.run_next() and not service.run_next()
+    assert queue.run_next() and not queue.run_next()
     now = get(ana)
     assert len(now["jobs"]) == len(claude.asked) == 10
     assert (now["working"], now["left_today"], now["first_time"], now["problem"]) == (False, 0, False, "")
@@ -177,7 +124,7 @@ def test_a_limit_holds_even_when_the_task_waited(ana, add, claude):
     ids = add(*({} for _ in range(12)))
     ana.post(f"/api/matches/{ids[0]}/score")
     ana.post("/api/matches/find")
-    while service.run_next():
+    while queue.run_next():
         pass
     assert len(claude.asked) == 10
 
@@ -216,7 +163,7 @@ def test_more_jobs_and_checking_one(ana, add, claude):
     assert len(ana.get("/api/matches/more?page=1").json()["jobs"]) == 5
     assert ana.post(f"/api/matches/{ids[3]}/score").status_code == 202
     assert get(ana)["waiting"] == [ids[3]]
-    service.run_next()
+    queue.run_next()
     now = get(ana)
     assert [j["id"] for j in now["jobs"]] == [ids[3]] and now["left_today"] == 9
     assert ana.get("/api/matches/more").json()["total"] == 24
@@ -311,18 +258,18 @@ def test_deleting_the_account_while_scoring(ana, add, monkeypatch):
 
     monkeypatch.setattr(scoring, "judge", slow)
     ana.post("/api/matches/find")
-    assert service.run_next()
+    assert queue.run_next()
     with db.session() as s:
-        assert s.scalars(select(Task)).all() == []
+        assert s.scalars(select(queue.Task)).all() == []
 
 
 def test_a_task_is_taken_again_after_a_restart(ana, add):
     add({})
     ana.post("/api/matches/find")
-    assert service._claim() and not service.run_next()
+    assert queue.claim() and not queue.run_next()
     with db.session() as s:
-        s.execute(update(Task).values(started_at=db.now() - timedelta(minutes=7)))
-    assert service.run_next() and len(get(ana)["jobs"]) == 1
+        s.execute(update(queue.Task).values(alive_at=db.now() - timedelta(minutes=4)))
+    assert queue.run_next() and len(get(ana)["jobs"]) == 1
 
 
 def test_one_waiting_person_does_not_block_another(ana, add, browser):
@@ -330,9 +277,9 @@ def test_one_waiting_person_does_not_block_another(ana, add, browser):
     ana.post(f"/api/matches/{ids[0]}/score")
     ana.post(f"/api/matches/{ids[1]}/score")
     browser("bob@example.com").post("/api/matches/find")
-    first, second = service._claim(), service._claim()
+    first, second = queue.claim(), queue.claim()
     assert first.user_id == ana.id and second.user_id != ana.id
-    assert service._claim() is None
+    assert queue.claim() is None
 
 
 def test_a_worker_survives_trouble():

@@ -1,4 +1,4 @@
-"""The slow work beside the site: checks the job boards every hour and scores jobs.
+"""The slow work beside the site: checks the job boards every hour, scores jobs and prepares applications.
 
 uv run python -m app.worker     more than one may run at a time
 """
@@ -6,14 +6,13 @@ uv run python -m app.worker     more than one may run at a time
 import logging
 import threading
 
-from app import models  # noqa: F401
-from app.core import db
+from app import main  # noqa: F401  (loads every feature, so the queue knows its handlers)
+from app.core import db, queue
 from app.features.jobs import service as jobs
 from app.features.matching import ranking
-from app.features.matching import service as matching
 
 log = logging.getLogger(__name__)
-SCORERS = 4  # people served at once
+HELPERS = 6  # tasks done at once
 
 
 def _repeat(work, wait: float, stop: threading.Event) -> None:
@@ -37,7 +36,7 @@ def _fetch() -> bool:
 
 def start(stop: threading.Event) -> list[threading.Thread]:
     jobs.sync_companies()
-    work = [(_fetch, 60.0)] + [(matching.run_next, 1.0)] * SCORERS
+    work = [(_fetch, 60.0)] + [(queue.run_next, 1.0)] * HELPERS
     threads = [threading.Thread(target=_repeat, args=(w, wait, stop), daemon=True) for w, wait in work]
     for thread in threads:
         thread.start()

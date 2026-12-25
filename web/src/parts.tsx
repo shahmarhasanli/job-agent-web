@@ -1,4 +1,4 @@
-import { useState, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { errorText } from "./api";
 import { LANGUAGES, useI18n, type Language, type Text } from "./i18n";
 
@@ -42,6 +42,26 @@ export function Notice({ kind, children }: { kind: "error" | "good"; children: R
     <p className={`notice ${kind}`} role={kind === "error" ? "alert" : "status"}>
       {children}
     </p>
+  );
+}
+
+export function Copy({ text, disabled }: { text: string; disabled?: boolean }) {
+  const { t } = useI18n();
+  const [state, setState] = useState<"copy" | "copied" | "copy_failed">("copy");
+  useEffect(() => setState("copy"), [text]);
+  return (
+    <Button
+      kind="quiet"
+      disabled={disabled}
+      onClick={() =>
+        navigator.clipboard.writeText(text).then(
+          () => setState("copied"),
+          () => setState("copy_failed"),
+        )
+      }
+    >
+      <span role="status">{t(state)}</span>
+    </Button>
   );
 }
 

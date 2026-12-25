@@ -4,7 +4,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
-from app.core import db
+from app.core import db, queue
 from app.core.errors import AppError
 from app.core.ratelimit import enforce
 from app.features.auth.models import User
@@ -32,7 +32,7 @@ def _enqueue(user: User, job_id: int | None) -> None:
     with db.session() as s:
         if not service.left_today(s, user.id):
             raise AppError(429, "day_limit")
-    service.enqueue(user.id, job_id)
+    queue.add("score", user.id, job_id)
 
 
 @router.get("")

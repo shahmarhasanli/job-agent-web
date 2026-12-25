@@ -24,18 +24,23 @@ In development, sign-in codes appear in the API's log instead of an email.
 ## Layout
 
 - `app/core/`: `ownership.py` (keeps people's data apart), `db.py`, `ratelimit.py`, `mail.py`, `config.py`,
-  `llm.py` (the only place that calls Claude; holds the cost limits).
+  `llm.py` (the only place that calls Claude; holds the cost limits), `queue.py` (slow work for the worker; a feature
+  registers a handler for its kind).
 - `app/features/<name>/`: one folder per feature. `app/models.py` lists every table; add new models there.
 - `app/features/guide/`: `extract.py` + `parse_file.py` (file to text, in its own process), `cv_reader.py` (text to
   facts, each looked up in the CV), `wishes.py` (typed wishes to settings), `service.py` (which step comes next).
 - `app/features/jobs/`: jobs shared by everyone. `companies.csv` is the approved list, `sources/` has one file per
   public feed, `service.py` stores what they return and closes jobs that disappear.
 - `app/features/matching/`: `ranking.py` sorts jobs for free, `scoring.py` has Claude judge the best ones,
-  `service.py` holds the queue and the daily limits, `places.py` and `relocation.py` read locations and visa sentences.
-- `app/worker.py`: fetches hourly and scores. `scripts/serve.py` runs it inside the API in development.
+  `service.py` holds the daily limits, `places.py` and `relocation.py` read locations and visa sentences.
+- `app/features/applications/`: `tailor.py` (CV and letter from confirmed facts), `verify.py` (finds claims the facts
+  don't support; English only), `questions.py` (the form's questions), `render.py` (Word, and PDF with an offline Chrome),
+  `messages.py` (visa question, follow-up), `service.py` (steps, limits, reminders).
+- `app/worker.py`: fetches hourly, scores and writes applications. `scripts/serve.py` runs it inside the API in development.
 - `evals/`: made-up CVs with what must be found in them. `tests/test_cvs.py` runs them without Claude.
 - `migrations/security.py`: `owned()` or `shared()` must be called for every new table.
-- `web/src/`: `texts/` (en, az), `i18n.tsx`, `api.ts` (calls), `parts.tsx` (shared parts), `guide/`, `matches/`, `pages/`.
+- `web/src/`: `texts/` (en, az), `i18n.tsx`, `api.ts` (calls), `parts.tsx` (shared parts), `guide/`, `matches/`,
+  `applications/`, `pages/`.
 
 ## Rules
 
@@ -45,6 +50,9 @@ In development, sign-in codes appear in the API's log instead of an email.
 - Never log or return a CV, an email address or a code. The development email log is the only exception.
 - CVs, adverts and typed text are untrusted. Never give the model tools while it reads them. Never invent a fact.
 - The site never submits an application.
+- A claim that `verify.py` finds must be confirmed by the person or removed before a download. Personal and legal
+  questions on a form are never sent to Claude, answered or stored.
+- Generated files are never stored. Name, email and phone are never sent to Claude after the CV is read.
 - Every screen that uses AI must also work without it. Call `llm.ask` with no database session open.
 - An uploaded CV stays in memory only. Never store it.
 - Never show or return an advert's own text beyond the visa sentence: show our summary and link to the advert.

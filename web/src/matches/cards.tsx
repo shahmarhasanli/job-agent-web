@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import type { JobCard, ScoredJob } from "../api";
 import { TEXTS, useI18n, type Text } from "../i18n";
 import { Button } from "../parts";
@@ -9,7 +10,7 @@ const LEVELS: [number, Text][] = [
   [0, "level_weak"],
 ];
 
-function Facts({ job }: { job: JobCard }) {
+export function Facts({ job }: { job: JobCard }) {
   const { t } = useI18n();
   const extra = job.locations.length - 2;
   const workplace = `workplace_${job.workplace}`;
@@ -29,7 +30,7 @@ function Facts({ job }: { job: JobCard }) {
   );
 }
 
-function Advert({ job, kind }: { job: JobCard; kind: "main" | "link" }) {
+function Advert({ job, kind }: { job: JobCard; kind: "main" | "quiet" | "link" }) {
   const { t } = useI18n();
   return (
     <a
@@ -44,13 +45,34 @@ function Advert({ job, kind }: { job: JobCard; kind: "main" | "link" }) {
   );
 }
 
+function Prepare(props: { job: JobCard; busy: boolean; prepare?: () => void; kind: "main" | "link" }) {
+  const { job, busy, prepare, kind } = props;
+  const { t } = useI18n();
+  if (job.application) {
+    return (
+      <Link className={`button ${kind}`} to={`/applications/${job.id}`}>
+        {t("job_application")}
+      </Link>
+    );
+  }
+  return (
+    prepare && (
+      <Button kind={kind} disabled={busy} onClick={prepare}>
+        {t("job_prepare")}
+      </Button>
+    )
+  );
+}
+
 export function ScoredCard({
   job,
   busy,
+  prepare,
   mark,
 }: {
   job: ScoredJob;
   busy: boolean;
+  prepare?: () => void;
   mark: (value: JobCard["mark"]) => void;
 }) {
   const { t } = useI18n();
@@ -97,7 +119,8 @@ export function ScoredCard({
         </div>
       </details>
       <div className="row">
-        {!job.closed && <Advert job={job} kind="main" />}
+        <Prepare job={job} busy={busy} prepare={prepare} kind="main" />
+        {!job.closed && <Advert job={job} kind={prepare || job.application ? "quiet" : "main"} />}
         <Button
           kind="quiet"
           disabled={busy}
@@ -119,12 +142,14 @@ export function JobLine({
   checking,
   busy,
   check,
+  prepare,
   hide,
 }: {
   job: JobCard;
   checking: boolean;
   busy: boolean;
   check?: () => void;
+  prepare?: () => void;
   hide: () => void;
 }) {
   const { t } = useI18n();
@@ -140,6 +165,7 @@ export function JobLine({
             {t("job_check")}
           </Button>
         )}
+        <Prepare job={job} busy={busy} prepare={prepare} kind="link" />
         <Advert job={job} kind="link" />
         <Button kind="link" disabled={busy} onClick={hide}>
           {t("job_hide")}

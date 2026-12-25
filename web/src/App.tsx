@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, NavLink, Route, Routes, useNavigate } from "react-router";
 import { api, errorText, type Account } from "./api";
 import { useI18n, type Text } from "./i18n";
+import { Application } from "./applications/Application";
+import { Applications } from "./applications/Applications";
 import { AccountPage } from "./pages/AccountPage";
 import { Guide } from "./guide/Guide";
 import { SignIn } from "./pages/SignIn";
@@ -61,6 +63,7 @@ export function App() {
           <NavLink to="/" end>
             {t("nav_home")}
           </NavLink>
+          <NavLink to="/applications">{t("nav_applications")}</NavLink>
           <NavLink to="/profile">{t("nav_profile")}</NavLink>
           <NavLink to="/account">{t("nav_account")}</NavLink>
         </nav>
@@ -68,6 +71,8 @@ export function App() {
       <main className="page">
         <Routes>
           <Route path="/" element={<Guide key="home" done="matches" />} />
+          <Route path="/applications" element={<Applications />} />
+          <Route path="/applications/:id" element={<Application />} />
           <Route path="/profile" element={<Guide key="profile" done="profile" />} />
           <Route path="/account" element={<AccountPage account={account} onSignedOut={signedOut} />} />
           <Route

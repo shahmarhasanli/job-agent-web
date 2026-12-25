@@ -104,6 +104,15 @@ def recent(s: Session, user_id: uuid.UUID, purpose: str) -> tuple[int, datetime 
     return count, s.execute(paid).one()[1]
 
 
+def this_month(s: Session, user_id: uuid.UUID, purpose: str) -> int:
+    """How many paid calls of a kind this person had this month."""
+    return s.scalar(
+        select(func.count()).where(
+            LlmUsage.user_id == user_id, LlmUsage.purpose == purpose, LlmUsage.cost_usd > 0, LlmUsage.at >= _month()
+        )
+    )
+
+
 def _reserve(user_id: uuid.UUID, purpose: str, worst: float) -> uuid.UUID:
     settings = get_settings()
     with db.session() as s:

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
+import { NextAction } from "../applications/Applications";
 import { api, errorText, type JobCard, type MatchesState, type Search } from "../api";
 import { TEXTS, useI18n, type Text } from "../i18n";
 import { Button, Notice, useAction } from "../parts";
@@ -11,6 +12,7 @@ const WEAK = 50;
 
 export function Matches({ search }: { search: Search }) {
   const { t } = useI18n();
+  const navigate = useNavigate();
   const [state, setState] = useState<MatchesState>();
   const [more, setMore] = useState<{ jobs: JobCard[]; total: number }>();
   const [hidden, setHidden] = useState<JobCard[]>([]); // since the page was opened, so it can be undone
@@ -71,6 +73,12 @@ export function Matches({ search }: { search: Search }) {
       await work();
       await loadMatches();
     });
+  const prepare = (job: JobCard) =>
+    state.has_profile
+      ? async () => {
+          if (await run(() => api.prepare(job.id))) void navigate(`/applications/${job.id}`);
+        }
+      : undefined;
   const mark = (job: JobCard, value: JobCard["mark"]) =>
     run(async () => {
       await api.markJob(job.id, value);
@@ -84,11 +92,18 @@ export function Matches({ search }: { search: Search }) {
   const problem = `match_problem_${state.problem}` as Text;
   const nothing = state.jobs.length === 0 && more.total === 0 && !waiting;
   const card = (job: (typeof state.jobs)[number]) => (
-    <ScoredCard key={job.id} job={job} busy={busy} mark={(value) => void mark(job, value)} />
+    <ScoredCard
+      key={job.id}
+      job={job}
+      busy={busy}
+      prepare={job.closed ? undefined : prepare(job)}
+      mark={(value) => void mark(job, value)}
+    />
   );
 
   return (
     <div className="matches">
+      <NextAction />
       <Title title="match_title">
         {search.titles.length > 0 && <>{t("match_for", { titles: search.titles.join(", ") })} </>}
         <Link to="/profile">{t("match_change")}</Link>
@@ -150,6 +165,7 @@ export function Matches({ search }: { search: Search }) {
                   : undefined
               }
               busy={busy}
+              prepare={prepare(job)}
               hide={() => void mark(job, "hidden")}
             />
           ))}

@@ -68,6 +68,7 @@ def answer(**changes) -> dict:
     } | changes
 
 
+SEARCH = {"titles": ["AI Engineer"], "skills": ["Python", "FastAPI"], "regions": ["europe"], "workplaces": ["remote"]}
 VERDICT = {
     "summary": "You have done this work before.",
     "strengths": ["You built assistants with Python"],
@@ -180,3 +181,18 @@ class Boards:
         if isinstance(answer, int):
             return httpx.Response(answer)
         return httpx.Response(200, json=answer)
+
+
+def tailored(facts, **changes) -> dict:
+    """What Claude returns when it writes an application from the made-up CV. `facts` in the order Claude got them."""
+    number = {f.text: n for n, f in enumerate(facts, 1)}
+    return {
+        "headline_id": number["AI Engineer"],
+        "summary": "Engineer who ships assistants.",
+        "skill_ids": [number["Python, C#"]],
+        "bullets": [
+            {"fact_id": number["Cut answer time from 9 to 2 seconds"], "text": "Cut answer time to 2 seconds"},
+            {"fact_id": number["Wrote import jobs for 12 sources"], "text": "Wrote 12 import jobs"},
+        ],
+        "letter": "I am applying for the AI Engineer role at Acme.\n\nI build assistants with Python.",
+    } | changes

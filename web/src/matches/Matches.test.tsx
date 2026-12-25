@@ -1,8 +1,8 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, expect, test, vi } from "vitest";
-import type { JobCard, MatchesState, ScoredJob, Search } from "../api";
+import type { Item, JobCard, MatchesState, Overview, ScoredJob, Search } from "../api";
 import { LanguageProvider, TEXTS } from "../i18n";
 import { Matches } from "./Matches";
 
@@ -10,6 +10,7 @@ const en = TEXTS.en;
 const SEARCH: Search = { titles: ["AI Engineer"], skills: [], regions: [], workplaces: [], salary: "", wishes: "" };
 let state: MatchesState;
 let more: JobCard[];
+let overview: Overview;
 let answers: Record<string, () => Response | void>;
 const calls: [string, unknown][] = [];
 
@@ -26,6 +27,7 @@ function job(id: number, change: Partial<JobCard> = {}): JobCard {
     relocation_quote: "",
     posted_at: null,
     mark: "",
+    application: "",
     ...change,
   };
 }
@@ -38,6 +40,7 @@ beforeEach(() => {
   calls.length = 0;
   answers = {};
   more = [];
+  overview = { items: [], ready: 0 };
   state = {
     jobs: [],
     working: false,
@@ -49,6 +52,7 @@ beforeEach(() => {
   };
   vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
     const key = `${init.method ?? "GET"} ${url.replace("/api/matches", "")}`;
+    if (key === "GET /api/applications") return new Response(JSON.stringify(overview));
     if (key === "GET ") return new Response(JSON.stringify(state));
     if (key.startsWith("GET /more")) {
       const page = Number(key.split("=")[1]);
@@ -63,7 +67,10 @@ function open(search = SEARCH) {
   render(
     <MemoryRouter>
       <LanguageProvider>
-        <Matches search={search} />
+        <Routes>
+          <Route path="/" element={<Matches search={search} />} />
+          <Route path="*" element={<p>Another page</p>} />
+        </Routes>
       </LanguageProvider>
     </MemoryRouter>,
   );
@@ -167,4 +174,37 @@ test("an empty search and a missing CV are explained", async () => {
   open({ ...SEARCH, titles: [] });
   await screen.findByText(en.match_no_titles);
   screen.getByRole("link", { name: en.match_add_cv });
+});
+
+test("an application can be prepared from a match and opened again", async () => {
+  state.jobs = [scored(1, 72), scored(2, 70, { application: "prepared" })];
+  const user = open();
+  const link = within(await card(2)).getByRole("link", { name: en.job_application });
+  expect(link.getAttribute("href")).toBe("/applications/2");
+  await user.click(within(await card(1)).getByRole("button", { name: en.job_prepare }));
+  await screen.findByText("Another page");
+  expect(calls).toEqual([["POST /api/applications/1/prepare", undefined]]);
+});
+
+test("without a CV nothing can be prepared", async () => {
+  state.has_profile = false;
+  more = [job(1)];
+  open();
+  expect(within(await card(1)).queryByRole("button", { name: en.job_prepare })).toBeNull();
+});
+
+const item = (id: number, change: Partial<Item> = {}): Item => ({
+  ...{ job: job(id), closed: false, ready: true, working: false, stage: "", applied_at: null, remind: "" },
+  ...change,
+});
+test.each<[string, Item[], string, string]>([
+  ["one is ready", [item(1)], "Your application to Nordlys is ready to send.", "/applications/1"],
+  ["two are ready", [item(1), item(2)], "2 applications are ready to send.", "/applications"],
+  ["a reminder", [item(3, { stage: "applied", remind: "follow_up" }), item(1)], "Nordlys hasn't replied yet", "/applications/3"],
+])("the next step when there's %s", async (_, items, text, link) => {
+  overview = { items, ready: items.filter((i) => !i.stage).length };
+  open();
+  const next = within(await screen.findByRole("region", { name: en.next_title }));
+  next.getByText(new RegExp(text));
+  expect(next.getByRole("link").getAttribute("href")).toBe(link);
 });

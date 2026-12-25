@@ -2,7 +2,8 @@
 
 A website where people add their CV, see the tech jobs that fit them and why, and get a CV and cover letter
 for each one. Being built in phases; so far it has accounts, private data, the guided start (CV, check, search
-and two questions) and the matches: open jobs from about 200 tech companies, scored by Claude. Applications come next.
+and two questions), the matches (open jobs from about 200 tech companies, scored by Claude) and the applications:
+a CV, a letter and answers for one job, which people send themselves, and reminders afterwards.
 
 ## Run it
 
@@ -37,6 +38,12 @@ are closed.
 
 In development the worker runs inside the API. On a server it runs beside it: `uv run python -m app.worker`.
 
+## Applications
+
+Claude writes 3 a month for each person. After that, or without Claude, people get their CV as it is and can change
+it. Word and PDF files are made when someone downloads them and are never stored. PDFs need Chrome, Chromium or Edge
+on the computer that runs the API; without one, the Word file still works.
+
 ## Settings
 
 Environment variables. Development needs none; production refuses to start without the first group.
@@ -53,4 +60,5 @@ Environment variables. Development needs none; production refuses to start witho
 | `JOBWEB_ADMIN_EMAIL` | hears when half and 80% of the month's AI money is used |
 | `JOBWEB_AI_MONTHLY_USD`, `JOBWEB_AI_PERSON_MONTHLY_USD` | optional: the most AI may cost a month, for the site (100) and per person (3) |
 | `JOBWEB_GOOGLE_CLIENT_ID`, `JOBWEB_GOOGLE_CLIENT_SECRET` | optional: shows "Continue with Google" |
+| `JOBWEB_CHROME_PATH` | optional: Chrome or Chromium, when it isn't in a usual place |
 | `JOBWEB_POSTGRES_BIN` | optional, development: PostgreSQL's `bin` folder |

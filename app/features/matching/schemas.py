@@ -17,6 +17,7 @@ class JobCard(BaseModel):
     relocation_quote: str
     posted_at: datetime | None
     mark: str
+    application: str  # nothing, "prepared", or what happened since they applied
 
 
 class ScoredJob(JobCard):

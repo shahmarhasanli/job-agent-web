@@ -67,6 +67,7 @@ class SavedAnswer(Owned, Base):
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     key: Mapped[str] = mapped_column(String(60))
+    question: Mapped[str] = mapped_column(Text, default="")  # a form's question; empty for our own keys
     answer: Mapped[str] = mapped_column(Text)
     updated_at: Mapped[datetime] = mapped_column(default=now, onupdate=now)
 

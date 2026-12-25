@@ -11,6 +11,7 @@ from app.core import db
 from app.core.config import get_settings
 from app.core.ownership import OwnershipError, bind
 from app.features.account.router import owned_models
+from app.features.applications.models import Application
 from app.features.auth.models import User
 from app.features.guide.models import Guide
 from app.features.jobs.models import Feed, Job
@@ -24,6 +25,7 @@ EXAMPLES = {
     JobSearch: {"settings": {"titles": "SECRET"}},
     Guide: {"suggestion": {"titles": "SECRET"}},
     UserJob: {"job_id": 1, "summary": "SECRET"},
+    Application: {"job_id": 1, "draft": {"letter": "SECRET"}},
 }
 every_table = pytest.mark.parametrize("model", list(EXAMPLES), ids=lambda m: m.__tablename__)
 

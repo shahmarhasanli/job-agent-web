@@ -48,6 +48,7 @@ export type JobCard = {
   relocation_quote: string;
   posted_at: string | null;
   mark: "" | "saved" | "hidden";
+  application: "" | "prepared" | Stage;
 };
 export type ScoredJob = JobCard & {
   score: number;
@@ -68,6 +69,58 @@ export type MatchesState = {
   has_profile: boolean;
   first_time: boolean;
 };
+
+export type Stage = "" | "applied" | "replied" | "interview" | "offer" | "rejected";
+export type Draft = {
+  headline_id: string;
+  summary: string;
+  skill_ids: string[];
+  bullets: { fact_id: string; text: string }[];
+  letter: string;
+};
+export type FormQuestion = {
+  key: string;
+  label: string;
+  required: boolean;
+  kind: string;
+  options: string[];
+  values: string[];
+  status: "missing" | "check" | "ready";
+  personal: boolean;
+};
+export type ApplicationState = {
+  job: JobCard;
+  closed: boolean;
+  working: "" | "prepare" | "answers";
+  problem: string;
+  by_ai: boolean;
+  left_this_month: number;
+  draft: Draft | null;
+  outdated: boolean;
+  headlines: { id: string; label: string; text: string }[];
+  summary: string;
+  skills: { id: string; label: string; text: string }[];
+  sections: { title: string; organization: string; dates: string; lines: { id: string; original: string }[] }[];
+  unsupported: Record<string, string[]>;
+  letter_to_copy: string;
+  questions: FormQuestion[];
+  stage: Stage;
+  opened_at: string | null;
+  applied_at: string | null;
+  remind_at: string | null;
+  follow_up: string;
+  visa: { message: string; asked_at: string | null; answer: "" | "help" | "none"; remind_at: string | null };
+};
+export type Item = {
+  job: JobCard;
+  closed: boolean;
+  ready: boolean;
+  working: boolean;
+  stage: Stage;
+  applied_at: string | null;
+  remind: "" | "applied" | "follow_up" | "visa";
+};
+export type Overview = { items: Item[]; ready: number };
 
 export class ApiError extends Error {
   constructor(
@@ -140,5 +193,25 @@ export const api = {
   findMatches: () => send("POST", "/matches/find"),
   scoreJob: (id: number) => send("POST", `/matches/${id}/score`),
   markJob: (id: number, mark: JobCard["mark"]) => send("PUT", `/matches/${id}/mark`, { mark }),
+  applications: async (): Promise<Overview> => (await send("GET", "/applications")).json(),
+  application: async (id: number): Promise<ApplicationState> => (await send("GET", `/applications/${id}`)).json(),
+  prepare: (id: number) => send("POST", `/applications/${id}/prepare`),
+  saveDraft: (id: number, draft: Draft) => send("PUT", `/applications/${id}/draft`, draft),
+  approve: (id: number, words: string[]) => send("POST", `/applications/${id}/approve`, { words }),
+  pasteQuestions: (id: number, text: string) => send("POST", `/applications/${id}/questions`, { text }),
+  saveFormAnswer: (id: number, key: string, values: string[], remember: boolean) =>
+    send("PUT", `/applications/${id}/answers`, { values: { [key]: values }, remember: remember ? [key] : [] }),
+  answerWithAi: (id: number) => send("POST", `/applications/${id}/answers/ai`),
+  setStage: (id: number, stage: Stage) => send("PUT", `/applications/${id}/stage`, { stage }),
+  remind: (id: number, action: "opened" | "not_yet" | "followed_up" | "stop") =>
+    send("POST", `/applications/${id}/reminder`, { action }),
+  visa: (id: number, action: "asked" | "help" | "none" | "stop" | "forget") =>
+    send("POST", `/applications/${id}/visa`, { action }),
+  deleteApplication: (id: number) => send("DELETE", `/applications/${id}`),
+  file: async (id: number, document: "cv" | "letter", form: "pdf" | "docx") => {
+    const response = await send("GET", `/applications/${id}/files/${document}.${form}`);
+    const name = response.headers.get("Content-Disposition")?.split("filename*=UTF-8''")[1];
+    return { name: name ? decodeURIComponent(name) : `${document}.${form}`, blob: await response.blob() };
+  },
   skip: (step: "cv" | "search" | "questions") => send("POST", `/guide/skip/${step}`),
 };

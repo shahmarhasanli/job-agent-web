@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     database_url: SecretStr = SecretStr("postgresql+psycopg://jobweb_app:jobweb_app@127.0.0.1:5434/jobweb")
     # Only for migrations. The running app never needs it in production.
     owner_database_url: SecretStr = SecretStr("postgresql+psycopg://jobweb_owner:jobweb_owner@127.0.0.1:5434/jobweb")
+    chrome_path: str = ""  # makes the PDF files; found by itself when installed in the usual place
     smtp_host: str = ""
     smtp_port: int = 587
     smtp_user: str = ""
