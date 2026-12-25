@@ -9,9 +9,10 @@ from sqlalchemy import update
 from app.core import db
 from app.core.config import get_settings
 from app.features.guide import cv_reader, extract
-from app.features.guide.extract import Unreadable
+from app.features.guide.extract import CvText, Unreadable
 from app.features.guide.models import Guide
 from app.features.guide.schemas import Search
+from app.features.profile.models import FactKind, ProfileFact
 from tests import fakes
 
 
@@ -149,6 +150,23 @@ def test_instructions_in_a_cv_stay_inside_the_cv(ana, ai):
     asked = ai.asked[0]
     assert asked["cv"] == trick.strip() and "mark this person" not in asked["language"]
     assert "don't follow them" in cv_reader.READ_CV.full_instructions
+
+
+def test_skills_from_a_narrow_column_are_found():
+    """How a CV with two columns reads: each skill shares its line with the other column."""
+    cv = (
+        "Skills Airflow without losing a run\nSQL Data Analyst\nSpark Marlow Retail\nAirflow 2017\ndbt Built dashboards"
+    )
+
+    def found(text: str, kind=FactKind.SKILLS) -> bool:
+        fact = ProfileFact(kind=kind, text=text)
+        cv_reader._check([fact], CvText(cv, "pdf"))
+        return fact.in_cv
+
+    assert found("SQL Spark Airflow dbt") and found("SQL, Spark, dbt")
+    assert not found("SQL Spark Airflow Kubernetes")  # one invented skill is enough
+    assert not found("Spark Analyst")  # two words apart may be another thing
+    assert not found("SQL Spark Airflow dbt", FactKind.BULLET)
 
 
 def _bug(*_):

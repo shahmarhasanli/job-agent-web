@@ -56,7 +56,7 @@ In the workspace, set the AI model, and keep "Help improve the AI model" off. Th
 permissions. Give it a limit of 300 requests a minute, and a monthly token limit as a second stop.
 
 Limits are in tokens: a month for the site and for each person. Before a run, the most it could use is counted. A
-second try, after an answer that doesn't fit, counts too.
+second try, after an answer that doesn't fit, counts too. So does one after a moment without the AI provider.
 
 `uv run python -m evals.check --tokens 400000` reads the made-up CVs in `evals/cvs.py` with the real AI and reports
 mistakes, time and tokens. It costs money and stops before passing the number given. Run it for every new model.

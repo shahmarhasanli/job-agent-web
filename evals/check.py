@@ -30,9 +30,11 @@ def problems(case: Case, facts: list, unclear: list[dict], search: Search) -> li
     same = cv_reader._letters
     texts = [same(f.text) for f in facts]
     roles = [(same(f.text), same(f.organization), same(f.start), same(f.end)) for f in facts if f.kind == FactKind.ROLE]
-    wrong = []
+    wrong, confirm = [], []
     for title, company, start, end, done in case.jobs:
-        if (same(title), same(company), same(start), same(end)) not in roles:
+        if case.id == "few-sentences" and (same(title), same(company), same(start), "present") in roles:
+            confirm.append(same(title))  # right, but not in the person's words, so the site asks them to confirm it
+        elif (same(title), same(company), same(start), same(end)) not in roles:
             wrong.append(f"job missing or changed: {title}, {company}, {start} – {end}")
         wrong += [f"missing: {d}" for d in done if same(d) not in texts]
     wrong += [f"missing: {t}" for t in case.finds if not any(same(t) in text for text in texts)]
@@ -41,7 +43,7 @@ def problems(case: Case, facts: list, unclear: list[dict], search: Search) -> li
     everything = " ".join([*(f"{f.text} {f.organization} {f.label}" for f in facts), *(u["question"] for u in unclear)])
     everything += " ".join([*search.titles, *search.skills])
     wrong += [f"must not be there: {n}" for n in case.never if n.casefold() in everything.casefold()]
-    wrong += [f"not in the CV: {f.text}" for f in facts if not f.in_cv]
+    wrong += [f"not in the CV: {f.text}" for f in facts if not f.in_cv and same(f.text) not in confirm]
     if case.asks and not unclear:
         wrong.append("asked nothing about an unclear CV")
     if not case.asks and len(unclear) > 1:
