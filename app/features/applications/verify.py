@@ -86,6 +86,11 @@ def _number(text: str) -> str:
     return re.sub(r"[.,](?=\d{3}\b)", "", text).replace(",", ".")
 
 
+def plain_numbers(text: str) -> list[str]:
+    """Every number in a text, written the same way: 12,000 and 12000 are one."""
+    return [_number(n) for n in NUMBER.findall(text)]
+
+
 def unsupported(text: str, sources: Iterable[str], allowed_phrases: Iterable[str] = ()) -> list[str]:
     """The words and numbers in `text` that no source contains, in order and without repeats."""
     known_text = "\n".join(sources)

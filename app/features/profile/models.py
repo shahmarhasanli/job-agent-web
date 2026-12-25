@@ -56,7 +56,15 @@ class ProfileFact(Owned, Base):
     start: Mapped[str] = mapped_column(String(40), default="")
     end: Mapped[str] = mapped_column(String(40), default="")
     in_cv: Mapped[bool] = mapped_column(default=True)  # False: AI wrote it, but the CV's text doesn't show it
+    # The line in English for employers: text, label, start and end. {}: it is in English already. None: not looked at yet.
+    english: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
+    english_ok: Mapped[bool] = mapped_column(default=False)  # the person confirmed that version
     updated_at: Mapped[datetime] = mapped_column(default=now, onupdate=now)
+
+
+def private(fact: ProfileFact) -> bool:
+    """Contact details other than the place aren't sent to the AI."""
+    return fact.kind == FactKind.CONTACT and fact.label != "location"
 
 
 class SavedAnswer(Owned, Base):

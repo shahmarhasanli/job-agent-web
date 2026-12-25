@@ -214,6 +214,7 @@ def test_someone_without_a_job_yet_gets_a_cv(browser, job, ai):
     ai.answers = [fakes.answer(roles=[], headline="", summary="")]
     bob = browser("bob@example.com")
     bob.post("/api/guide/text", json={"text": fakes.CV})
+    assert queue.run_next()  # looks for lines that aren't in English
     bob.post("/api/guide/confirm")
     ai.answers = [fakes.OFF]
     now = prepare(bob, job)
@@ -226,6 +227,7 @@ def test_a_new_cv_makes_the_texts_outdated(ana, job, ai):
     prepare(ana, job)
     ai.answers = [fakes.answer()]
     ana.post("/api/guide/text", json={"text": fakes.CV})
+    assert queue.run_next()  # looks for lines that aren't in English
     ana.post("/api/guide/confirm")
     assert get(ana, job)["outdated"] and code(file(ana, job, "cv.docx")) == "not_ready"
     ai.answers = [fakes.OFF]

@@ -19,7 +19,7 @@ from sqlalchemy import (  # noqa: E402
     text,
 )
 
-from app.core import alerts, db, files, llm, mail, workflows  # noqa: E402
+from app.core import alerts, db, files, llm, mail, queue, workflows  # noqa: E402
 from app.core.config import get_settings  # noqa: E402
 from app.features.auth.models import User  # noqa: E402
 from app.features.jobs.models import Feed, Job  # noqa: E402
@@ -160,6 +160,7 @@ def ana(browser, ai):
     client.post("/api/guide/text", json={"text": fakes.CV})
     client.post("/api/guide/confirm")
     client.put("/api/guide/search", json=fakes.SEARCH)
+    assert queue.run_next()  # looks for lines that aren't in English
     ai.asked.clear()
     ai.answers = [fakes.VERDICT]
     with db.session() as s:

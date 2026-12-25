@@ -71,6 +71,69 @@ def answer(**changes) -> dict:
     } | changes
 
 
+AZ_CV = """Rəşad Məmmədov
+rashad@example.com · Bakı, Azərbaycan
+
+Baş mühasib, Xəzər Mebel MMC, mart 2018 – hazırda
+• 35 işçinin əmək haqqını hesablayıram
+• Hər ay ƏDV bəyannaməsini hazırlayıram
+Proqramlar: 1C, Excel
+
+Təhsil: Mühasibat uçotu, bakalavr, Abşeron İqtisad Universiteti, 2014 – 2018
+Dillər: Azərbaycan dili, ingilis dili (orta)
+"""
+
+
+def az_answer() -> dict:
+    """The CV above, as the AI reads it: in the person's own words."""
+    role = {
+        "title": "Baş mühasib",
+        "organization": "Xəzər Mebel MMC",
+        "start": "mart 2018",
+        "end": "hazırda",
+        "bullets": ["35 işçinin əmək haqqını hesablayıram", "Hər ay ƏDV bəyannaməsini hazırlayıram"],
+        "technologies": [],
+        "projects": [],
+    }
+    contacts = {"name": "Rəşad Məmmədov", "email": "rashad@example.com", "location": "Bakı, Azərbaycan"}
+    school = {"text": "Mühasibat uçotu, bakalavr", "organization": "Abşeron İqtisad Universiteti"}
+    return answer(
+        contacts=[{"label": k, "text": v} for k, v in contacts.items()],
+        headline="",
+        summary="",
+        roles=[role],
+        skills=[{"label": "Proqramlar", "text": "1C, Excel"}],
+        education=[school | {"start": "2014", "end": "2018"}],
+        other=[{"label": "Dillər", "text": "Azərbaycan dili, ingilis dili (orta)"}],
+        unclear=[],
+        titles=["Accountant"],
+        search_skills=["1C", "Excel"],
+    )
+
+
+# What the AI makes of each line of that CV, by the person's words. What isn't named stays as it is.
+AZ_IN_ENGLISH = {
+    "Bakı, Azərbaycan": {"text": "Baku, Azerbaijan"},
+    "Baş mühasib": {"text": "Chief Accountant", "start": "March 2018", "end": "Present"},
+    "35 işçinin əmək haqqını hesablayıram": {"text": "Calculate payroll for 35 employees"},
+    "Hər ay ƏDV bəyannaməsini hazırlayıram": {"text": "Prepare monthly VAT returns"},
+    "1C, Excel": {"label": "Software"},
+    "Mühasibat uçotu, bakalavr": {"text": "Bachelor's degree in Accounting"},
+    "Azərbaycan dili, ingilis dili (orta)": {
+        "label": "Languages",
+        "text": "Azerbaijani, English (intermediate)",
+    },
+}
+
+
+def translated(lines: str, english: dict[str, dict]) -> dict:
+    """The AI's answer for lines as `english.translate` sends them."""
+    given = [json.loads(line) for line in lines.splitlines()]
+    empty = {"text": "", "label": "", "start": "", "end": ""}
+    found = [empty | g | english[g["text"]] for g in given if g.get("text") in english]
+    return {"lines": [{k: g[k] for k in ("line", *empty)} for g in found]}
+
+
 SEARCH = {"titles": ["AI Engineer"], "skills": ["Python", "FastAPI"], "regions": ["europe"], "workplaces": ["remote"]}
 VERDICT = {
     "summary": "You have done this work before.",
@@ -117,6 +180,7 @@ class Ai:
 
     def __init__(self, clock: Clock) -> None:
         self.answers: list = [answer()]
+        self.english: dict[str, dict] | None = {}  # translations by the person's words. None: use `answers`
         self.trouble: list = []
         self.asked: list[dict] = []  # the inputs of each run, with its workflow
         self.requests: list[httpx.Request] = []
@@ -162,7 +226,10 @@ class Ai:
         if key not in self.runs:
             body, slug = json.loads(request.content), request.url.path.split("/")[-2]
             self.asked.append({"workflow": slug, **body["input"]})
-            reply = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
+            if slug == "translate-lines" and self.english is not None:
+                reply = translated(body["input"]["lines"], self.english)
+            else:
+                reply = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
             if callable(reply):
                 reply = reply(slug, body["input"])
             result = {"status": "completed", "output": reply if isinstance(reply, str) else json.dumps(reply)}

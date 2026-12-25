@@ -17,6 +17,7 @@ from app.features.auth.service import current_user
 from app.features.guide import cv_file, extract, service, wishes
 from app.features.guide.cv_reader import suggest
 from app.features.guide.schemas import AnswerKey, Search, State
+from app.features.profile import english
 from app.features.profile.models import FactKind, FactStatus, JobSearch, ProfileFact, SavedAnswer
 
 router = APIRouter(prefix="/api/guide", tags=["guide"])
@@ -52,8 +53,7 @@ class Answers(BaseModel):
 
 @router.get("")
 def get_state(user: User = Depends(current_user)) -> State:
-    with db.owned_session(user.id) as s:
-        return service.state(s, user.id)
+    return service.state(user.id)
 
 
 class Uploaded(BaseModel):
@@ -151,10 +151,16 @@ def short_profile(body: ShortProfile, user: User = Depends(current_user)) -> Non
         guide.problem, guide.reading_since, guide.unclear = "", None, []
         guide.suggestion = suggest(facts, [], skills).model_dump()
         service.replace_facts(s, facts)
+    english.start(user.id)
+
+
+class Confirmed(BaseModel):
+    english: list[uuid.UUID] = Field(default=[], max_length=2000)  # lines whose English version was on the screen
 
 
 @router.post("/confirm", status_code=204)
-def confirm_profile(user: User = Depends(current_user)) -> None:
+def confirm_profile(body: Confirmed | None = None, user: User = Depends(current_user)) -> None:
+    """An English version that arrived a moment ago isn't confirmed unseen."""
     with db.owned_session(user.id) as s:
         service.get_guide(s, user.id).unclear = []
         s.execute(
@@ -162,6 +168,9 @@ def confirm_profile(user: User = Depends(current_user)) -> None:
             .where(ProfileFact.status == FactStatus.PENDING)
             .values(status=FactStatus.CONFIRMED, in_cv=True)
         )
+        if body and body.english:
+            seen = ProfileFact.id.in_(body.english), ProfileFact.english.is_not(None)
+            s.execute(update(ProfileFact).where(*seen).values(english_ok=True))
 
 
 @router.delete("/unclear/{item}", status_code=204)
