@@ -1,0 +1,45 @@
+[project]
+name = "job-agent-web"
+version = "0.1.0"
+description = "Job search website with an AI-guided start"
+requires-python = ">=3.12"
+dependencies = [
+    "alembic>=1.14",
+    "email-validator>=2.2",
+    "fastapi>=0.115",
+    "google-auth>=2.36",
+    "httpx>=0.27",
+    "psycopg[binary]>=3.2",
+    "pydantic-settings>=2.4",
+    "requests>=2.32", # google-auth fetches Google's signing keys with it
+    "sqlalchemy>=2.0.30",
+    "uvicorn>=0.32",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "ruff>=0.8",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = [".venv", "web"]
+
+[tool.ruff.lint]
+select = ["F", "E", "W", "I", "B", "UP"]
+ignore = ["E501"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app", "tests"]

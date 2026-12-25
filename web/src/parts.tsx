@@ -1,0 +1,67 @@
+import { useState, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { errorText } from "./api";
+import { LANGUAGES, useI18n, type Language, type Text } from "./i18n";
+
+export function LanguagePicker({ onChange }: { onChange?: (language: Language) => void }) {
+  const { language, setLanguage, t } = useI18n();
+  return (
+    <div className="languages" role="group" aria-label={t("language")}>
+      {(Object.keys(LANGUAGES) as Language[]).map((key) => (
+        <button
+          key={key}
+          type="button"
+          lang={key}
+          aria-pressed={key === language}
+          onClick={() => {
+            setLanguage(key);
+            onChange?.(key);
+          }}
+        >
+          {LANGUAGES[key]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function Button({
+  kind = "main",
+  busy,
+  children,
+  ...rest
+}: ButtonHTMLAttributes<HTMLButtonElement> & { kind?: "main" | "quiet" | "danger"; busy?: string | false }) {
+  return (
+    <button type="button" className={`button ${kind}`} {...rest} disabled={rest.disabled || !!busy}>
+      {busy || children}
+    </button>
+  );
+}
+
+export function Notice({ kind, children }: { kind: "error" | "good"; children: ReactNode }) {
+  return (
+    <p className={`notice ${kind}`} role={kind === "error" ? "alert" : "status"}>
+      {children}
+    </p>
+  );
+}
+
+/** Runs one request at a time and keeps its error, ready to show. */
+export function useAction() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<Text | null>(null);
+  async function run(work: () => Promise<unknown>): Promise<boolean> {
+    if (busy) return false;
+    setBusy(true);
+    setError(null);
+    try {
+      await work();
+      return true;
+    } catch (e) {
+      setError(errorText(e));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+  return { busy, error, setError, run };
+}
