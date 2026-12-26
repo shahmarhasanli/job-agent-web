@@ -54,7 +54,7 @@ filled in, gives the database new passwords and restarts the site.
 - **A setting is wrong:** the site doesn't start, and the log names the setting without its value.
 - **Restore:** in the portal, restore the database to a moment in the last 14 days. That makes a second server beside
   the first. Change the server's name in `JOBWEB_DATABASE_URL` and `JOBWEB_OWNER_DATABASE_URL`. The start updates its
-  structure and sets the site's password. Then follow "After a real restore" in `launch.md`. A later `create` would
+  structure and sets the site's password. Then follow "After a real restore" below. A later `create` would
   point the site back to the first server, so change `azure.json` first.
 
 The database is locked against deletion, because its backups would be deleted with it. Remove the lock
@@ -66,3 +66,23 @@ The database is locked against deletion, because its backups would be deleted wi
   site and the worker start. Someone who fully controls the app could still find it.
 - `JOBWEB_SECRET` signs people in. Changing it signs everyone out.
 - App Service adds the visitor's address to the end of `X-Forwarded-For`. `ratelimit.py` reads only that last one.
+
+## Backups
+
+Azure keeps 14 days of backups of the real database by itself; "Look and repair" says how to restore one. The
+commands below make a copy of a database this computer can reach, such as the one for development.
+
+```powershell
+uv run python -m scripts.backup make backups
+uv run python -m scripts.backup check backups/jobweb-20270115-030000.dump
+```
+
+`make` writes the copy and the number of rows in each table. `check` restores it into a new temporary database, compares
+the rows, checks that people's data is still kept apart, and removes that database. A copy contains people's data: keep
+it encrypted, and delete it after 14 days.
+
+After a real restore:
+
+1. Run `uv run alembic upgrade head`. The server does this at its start.
+2. Accounts deleted after the copy was made are back. Delete them again before the site opens.
+3. Run `check` on a new copy.

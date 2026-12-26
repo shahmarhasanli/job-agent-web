@@ -79,9 +79,8 @@ Latin, Cyrillic and Greek letters. For a text with others, such as Arabic, peopl
 
 ## Before strangers use it
 
-`docs/launch.md` has the launch checklist, the server's setup, and how to make, test and restore a backup. After
-`npm --prefix web run build` the API also serves the pages, so a server needs no second program for them.
-`docs/server.md` says how to create the server on Azure and put a new version live.
+`docs/server.md` says how to create the server on Azure, put a new version live, and make, test and restore a backup.
+After `npm --prefix web run build` the API also serves the pages, so a server needs no second program for them.
 
 ## Settings
 
