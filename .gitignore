@@ -18,3 +18,7 @@ web/dist/
 
 # your own values for scripts/server.py
 /deploy/site.json
+
+# the owner's own notes
+/docs/launch.md
+/docs/for-the-lawyer.md

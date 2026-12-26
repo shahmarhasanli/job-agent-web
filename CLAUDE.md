@@ -54,8 +54,9 @@ In development, sign-in codes appear in the API's log instead of an email.
   `tests/test_applying.py` and `tests/test_translating.py` run them without AI.
 - `workflows/`: the six AI workflows as ShahAgent saves them, made from the code, and the pinned `revisions.json`.
 - `migrations/security.py`: `owned()` or `shared()` must be called for every new table.
-- `docs/launch.md`: launch checklist, backups. `docs/for-the-lawyer.md`: who gets which data; keep it equal to the
-  privacy page. `docs/server.md`: Azure and new versions.
+- `docs/server.md`: Azure, new versions, backups. This repository is public: the owner's own notes, `docs/launch.md`
+  (launch checklist) and `docs/for-the-lawyer.md` (who gets which data; keep it equal to the privacy page), are only on
+  the owner's computer. Git ignores them; never add them.
 - `deploy/`: what is on Azure (`azure.json`), the settings, and `start.sh`, which runs at every start. `scripts/server.py`
   uses it. `preview` and `logs` change nothing; `create` costs money, `domain` and `release` change the live site, so
   ask before each.
