@@ -144,11 +144,19 @@ export type AdminOverview = {
   used_tokens: number;
   limit_tokens: number;
   people_with_ai: number;
+  /** How many more people this month's tokens are enough for. */
+  room_for: number;
+  ai_runs: number;
+  ai_failed: number;
+  /** From the CV to the first match. null: too few people yet. */
+  minutes_to_matches: number | null;
   purposes: { purpose: string; calls: number; tokens: number }[];
   open_jobs: number;
   boards: number;
+  unread_boards: number;
   broken_boards: { name: string; source: string; problem: string }[];
   waiting_tasks: number;
+  longest_wait: number;
   worker_ok: boolean;
 };
 

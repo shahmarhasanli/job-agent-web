@@ -33,7 +33,8 @@ In development, sign-in codes appear in the API's log instead of an email.
   `gate.py` (lets only `JOBWEB_AI_PARALLEL` runs through at once, urgent ones first),
   `workflows.py` (what a workflow is), `queue.py` (slow work for the worker; a feature
   registers a handler for its kind), `files.py` (uploaded files in Cloudflare R2; the folder `.files` in development).
-  `alerts.py` (errors by email, without personal data), `pages.py` (serves `web/dist`), `worker_life.py`.
+  `alerts.py` (errors by email, without personal data), `pages.py` (serves `web/dist`), `worker_life.py`,
+  `watch.py` (looks every minute for work that waits too long and an AI that fails often).
 - `app/features/<name>/`: one folder per feature. `app/models.py` lists every table; add new models there.
 - `app/features/guide/`: `extract.py` + `parse_file.py` (file to text, in its own process), `cv_reader.py` (text to
   facts, each looked up in the CV), `wishes.py` (typed wishes to settings), `cv_file.py` (the stored CV),

@@ -16,7 +16,7 @@ export const en: Documents = {
       "The facts from your CV, which can include your name, phone number, work, education and skills. If they aren't in English, also an English version of them.",
       "The CV file you uploaded last, so that you can download it or have it read again. We don't keep text that you paste, or the files of the CVs and letters we make for you.",
       "What you're looking for, your answers, your marks on jobs, the scores, and your applications with their texts and dates.",
-      "How much AI help you used.",
+      "How much AI help you used, how long it took and whether it worked.",
       "To stop abuse, a code made from your IP address or email, for up to one day. It can't be read back.",
     ],
     [
@@ -43,7 +43,7 @@ export const en: Documents = {
       "Until you delete it or your account. If you don't visit for two years, we delete your account, and we email you 30 days before.",
       "Your CV file is deleted when you delete it, upload a new one or delete your account. If the storage can't be reached at that moment, we keep trying until the file is gone.",
       "Deleted data can stay in our backups for up to 14 more days. CV files aren't part of these backups.",
-      "After an account is deleted, we keep only how much AI it used, without any link to you.",
+      "After an account is deleted, we keep only these numbers about its AI use, without any link to you.",
     ],
     [
       "Cookies",

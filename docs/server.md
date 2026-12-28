@@ -51,6 +51,9 @@ filled in, gives the database new passwords and restarts the site.
 
 - **The worker stops:** it starts again after 5 seconds. After 5 silent minutes `/api/health` fails, and after an hour
   of that Azure replaces the server.
+- **You get an email:** when a task waits over 15 minutes, when more than 1 in 5 AI runs in an hour fail, and at the
+  other alerts in `app/`. Each kind comes at most once in 6 hours. The owner's page under Account shows the numbers.
+- **Nobody tells you when the whole server is down.** For that, let a monitor outside open `/api/health` every 5 minutes.
 - **A setting is wrong:** the site doesn't start, and the log names the setting without its value.
 - **Restore:** in the portal, restore the database to a moment in the last 14 days. That makes a second server beside
   the first. Change the server's name in `JOBWEB_DATABASE_URL` and `JOBWEB_OWNER_DATABASE_URL`. The start updates its

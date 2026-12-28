@@ -15,7 +15,7 @@ export const az: Documents = {
       "CV-nizdəki faktları. Bura adınız, telefon nömrəniz, işləriniz, təhsiliniz və bacarıqlarınız daxil ola bilər. Onlar ingiliscə deyilsə, ingiliscə variantlarını da.",
       "Sonuncu yüklədiyiniz CV faylını, onu endirə və ya yenidən oxuda biləsiniz deyə. Yapışdırdığınız mətni, eləcə də sizin üçün hazırladığımız CV və məktub fayllarını saxlamırıq.",
       "Nə axtardığınızı, cavablarınızı, işlərə qoyduğunuz işarələri, balları, müraciətlərinizi, onların mətnlərini və tarixlərini.",
-      "AI köməyindən nə qədər istifadə etdiyinizi.",
+      "AI köməyindən nə qədər istifadə etdiyinizi, bunun nə qədər çəkdiyini və alınıb-alınmadığını.",
       "Sui-istifadənin qarşısını almaq üçün IP ünvanınızdan və ya e-poçtunuzdan yaradılmış kodu, bir günə qədər. Ondan ünvanı geri oxumaq olmur.",
     ],
     [
@@ -42,7 +42,7 @@ export const az: Documents = {
       "Siz onu və ya hesabınızı silənə qədər. İki il gəlməsəniz, hesabınızı silirik və 30 gün əvvəl sizə e-poçt göndəririk.",
       "CV faylınız siz onu siləndə, yeni CV yükləyəndə və ya hesabınızı siləndə silinir. Həmin an fayl anbarına çatmaq olmasa, fayl silinənə qədər cəhd edirik.",
       "Silinmiş məlumatlar ehtiyat nüsxələrimizdə daha 14 günə qədər qala bilər. CV faylları bu nüsxələrə daxil deyil.",
-      "Hesab silinəndən sonra yalnız AI-dan nə qədər istifadə edildiyi qalır və bunun sizinlə heç bir əlaqəsi olmur.",
+      "Hesab silinəndən sonra yalnız AI istifadəsi haqqında bu rəqəmlər qalır və onların sizinlə heç bir əlaqəsi olmur.",
     ],
     [
       "Kukilər",

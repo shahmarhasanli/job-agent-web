@@ -58,6 +58,16 @@ export function AdminPage() {
         {found.people_with_ai > 0 && (
           <p>{t("admin_average", { tokens: count(Math.round(found.used_tokens / found.people_with_ai)) })}</p>
         )}
+        <p>{t("admin_room", { people: count(found.room_for) })}</p>
+        <dl>
+          <Fact name={t("admin_runs")} value={count(found.ai_runs)} />
+          <Fact
+            name={t("admin_failed")}
+            value={count(found.ai_failed)}
+            share={found.ai_runs ? found.ai_failed / found.ai_runs : 0}
+          />
+        </dl>
+        <h3>{t("admin_tokens")}</h3>
         <dl>
           {found.purposes.map(({ purpose, calls, tokens }) => {
             const key = `admin_purpose_${purpose}` as Text;
@@ -67,11 +77,26 @@ export function AdminPage() {
         </dl>
       </section>
       <section>
+        <h2>{t("admin_speed")}</h2>
+        <dl>
+          <Fact name={t("admin_waiting")} value={count(found.waiting_tasks)} />
+          <Fact name={t("admin_longest")} value={t("admin_minutes", { count: count(found.longest_wait) })} />
+          <Fact
+            name={t("admin_to_matches")}
+            value={
+              found.minutes_to_matches === null
+                ? t("admin_too_few")
+                : t("admin_minutes", { count: count(found.minutes_to_matches) })
+            }
+          />
+        </dl>
+      </section>
+      <section>
         <h2>{t("admin_jobs")}</h2>
         <dl>
           <Fact name={t("admin_open_jobs")} value={count(found.open_jobs)} />
           <Fact name={t("admin_boards")} value={count(found.boards)} />
-          <Fact name={t("admin_waiting")} value={count(found.waiting_tasks)} />
+          <Fact name={t("admin_unread")} value={count(found.unread_boards)} />
         </dl>
         {found.broken_boards.length > 0 && (
           <details>

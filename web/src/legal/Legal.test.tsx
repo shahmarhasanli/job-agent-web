@@ -12,6 +12,7 @@ let site: Site | null;
 let admin: boolean | null; // null: signed out
 const overview: AdminOverview = {
   ...{ people: 1200, new_this_week: 5, active_this_week: 9, used_tokens: 250000, limit_tokens: 1000000, people_with_ai: 50 },
+  ...{ room_for: 150, ai_runs: 40, ai_failed: 10, minutes_to_matches: null, longest_wait: 17, unread_boards: 3 },
   steps: { cv: 600, search: 300, matches: 240, application: 12, applied: 3 },
   purposes: [
     { purpose: "read_cv", calls: 40, tokens: 200000 },
@@ -98,6 +99,11 @@ test("the owner sees counts, cost and trouble", async () => {
   screen.getByText("Reading CVs (40)");
   screen.getByText("brand_new (1)");
   screen.getByText("Acme (ashby): gone");
+  screen.getByText("This month's limit is enough for about 150 more people.");
+  expect(screen.getByText(t.admin_failed).parentElement!.textContent).toMatch(/10.*25%/);
+  expect(screen.getByText(t.admin_longest).parentElement!.textContent).toMatch(/17 min/);
+  expect(screen.getByText(t.admin_to_matches).parentElement!.textContent).toContain(t.admin_too_few);
+  expect(screen.getByText(t.admin_unread).parentElement!.textContent).toMatch(/3$/);
 });
 
 test("nobody else has a way to the owner's page", async () => {

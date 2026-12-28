@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import make_url, select, text, update
 
 from app import main, worker
-from app.core import alerts, db, mail, pages, queue, ratelimit, worker_life
+from app.core import alerts, db, llm, mail, pages, queue, ratelimit, worker_life
 from app.core.config import get_settings
 from app.features.account import retention
 from app.features.applications import service as applications
@@ -210,6 +210,11 @@ def test_the_worker_survives_trouble(owner, outbox):
 # ---------- the owner's page ----------
 
 
+def ai_runs() -> list[str]:
+    with db.session() as s:
+        return list(s.scalars(select(llm.LlmUsage.outcome).where(llm.LlmUsage.outcome != "")))
+
+
 def test_the_owner_sees_counts_and_nothing_else(ana, browser, owner, ai):
     ana.post("/api/matches/find")
     client = browser(OWNER)
@@ -223,6 +228,9 @@ def test_the_owner_sees_counts_and_nothing_else(ana, browser, owner, ai):
     assert [p["purpose"] for p in page["purposes"]] and page["people_with_ai"] == 1
     assert page["broken_boards"] == [{"name": "Broken Inc", "source": "ashby", "problem": "gone"}]
     assert (page["waiting_tasks"], page["worker_ok"]) == (1, False)
+    assert (page["longest_wait"], page["unread_boards"], page["minutes_to_matches"]) == (0, 1, None)
+    assert (page["ai_runs"], page["ai_failed"]) == (len(ai_runs()), 0)
+    assert page["room_for"] == (page["limit_tokens"] - page["used_tokens"]) // 35_000
     for private in ("ana@", "Lina", "Nordlys", str(ana.id)):
         assert private not in found.text
 

@@ -32,6 +32,7 @@ from app.core.workflows import Workflow
 
 log = logging.getLogger(__name__)
 
+ANSWERED, UNFIT = "answered", "unfit"  # how a run ended: one of these, or a Problem
 AGAIN = "again"  # the purpose of a second try, so it doesn't count as another letter or score
 WAIT = 25  # seconds that ShahAgent may hold one request open; it allows 30
 LOST = 3  # requests in a row without an answer before giving up
@@ -58,6 +59,8 @@ class LlmUsage(db.Base):
     tokens: Mapped[int] = mapped_column(BigInteger)
     task_id: Mapped[int | None]  # the queue's task it was for
     input_key: Mapped[str | None] = mapped_column(String(64), index=True)  # while it can be continued; see _input_key
+    seconds: Mapped[int | None]  # how long the last try took
+    outcome: Mapped[str] = mapped_column(String(15), default="", server_default="")  # empty until it ended
 
 
 class Usage(NamedTuple):
@@ -184,6 +187,13 @@ def _settle(usage_id: uuid.UUID, tokens: int | None, *, keep: bool = False) -> N
     """Replace the highest number with the real one. None: ShahAgent didn't say, so the highest stays. With `keep`, the
     task gets the same answer again if it has to start over."""
     values = {"finished": True} | ({} if tokens is None else {"tokens": tokens}) | ({} if keep else {"input_key": None})
+    with db.session() as s:
+        s.execute(update(LlmUsage).where(LlmUsage.id == usage_id).values(values))
+
+
+def _ended(usage_id: uuid.UUID, outcome: str, seconds: float) -> None:
+    """For the owner's page and app/core/watch.py."""
+    values = {"outcome": outcome, "seconds": round(seconds)}
     with db.session() as s:
         s.execute(update(LlmUsage).where(LlmUsage.id == usage_id).values(values))
 
@@ -319,23 +329,32 @@ def _ask[T: BaseModel](user_id: uuid.UUID, purpose: str, workflow: Workflow[T], 
     attempt = purpose
     for number, last in enumerate((False, True)):
         usage = _reserve(user_id, attempt, worst, _input_key(workflow, user_id, sent, number))
-        run = _run(workflow, sent, usage, deadline)
-        tokens = _tokens(run)
-        if not usage.finished:
-            _settle(usage.id, tokens, keep=run["status"] == "completed" and queue.current() is not None)
-            _alert()
-        late = time.monotonic() > deadline - workflow.seconds / 3  # too late for another try
-        if tokens != 0:
-            attempt = AGAIN  # after a free failure, the second try is the one that counts
-        if _unreached(run) and not last and not late:
-            log.warning("The AI provider couldn't be reached for %s", workflow.slug)
-            time.sleep(PAUSE)
-            continue
-        output = _output(workflow, run)
-        _outage_ended()
-        answer = workflow.read(output)
-        if answer is not None:
-            return answer
+        started, outcome = time.monotonic(), str(Problem.FAILED)
+        try:
+            run = _run(workflow, sent, usage, deadline)
+            tokens = _tokens(run)
+            if not usage.finished:
+                _settle(usage.id, tokens, keep=run["status"] == "completed" and queue.current() is not None)
+                _alert()
+            late = time.monotonic() > deadline - workflow.seconds / 3  # too late for another try
+            if tokens != 0:
+                attempt = AGAIN  # after a free failure, the second try is the one that counts
+            if _unreached(run) and not last and not late:
+                log.warning("The AI provider couldn't be reached for %s", workflow.slug)
+                outcome = str(Problem.UNAVAILABLE)
+                time.sleep(PAUSE)
+                continue
+            output = _output(workflow, run)
+            _outage_ended()
+            answer = workflow.read(output)
+            outcome = UNFIT if answer is None else ANSWERED
+            if answer is not None:
+                return answer
+        except LlmError as e:
+            outcome = str(e.problem)
+            raise
+        finally:
+            _ended(usage.id, outcome, time.monotonic() - started)
         log.warning("The answer of %s didn't fit", workflow.slug)
         if late:
             break
