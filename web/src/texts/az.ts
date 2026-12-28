@@ -55,6 +55,7 @@ export const az: Record<Text, string> = {
   error_too_many_tries: "Həddən artıq cəhd. Bir saata qədər gözləyib yenidən cəhd edin.",
   error_email_failed: "Məktubu göndərmək olmadı. Bir neçə dəqiqədən sonra yenidən cəhd edin.",
   error_invalid: "E-poçt ünvanını yoxlayın. O, name@example.com kimi olmalıdır.",
+  error_busy: "Hazırda saytdan çox adam istifadə edir. Bir azdan yenidən cəhd edin.",
   error_offline: "Sayta qoşulmaq olmur. İnternet bağlantınızı yoxlayıb yenidən cəhd edin.",
   error_other: "Bizim tərəfdə xəta baş verdi. Yenidən cəhd edin.",
   error_retry: "Yenidən cəhd et",

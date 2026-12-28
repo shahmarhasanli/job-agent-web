@@ -62,6 +62,10 @@ The database is locked against deletion, because its backups would be deleted wi
 
 ## Good to know
 
+- The database takes 35 connections. The site and the worker use at most 8 each, and during a release both versions run
+  side by side. When all are in use for 5 seconds, visitors get "busy" and you get an email.
+- `uv run python -m scripts.load` shows on your own computer, for free, how the site does with 50 people at once. A B1
+  server is slower, so expect longer times there.
 - The database owner's password is a setting of the app, because the start needs it. `start.sh` removes it before the
   site and the worker start. Someone who fully controls the app could still find it.
 - `JOBWEB_SECRET` signs people in. Changing it signs everyone out.

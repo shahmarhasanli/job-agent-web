@@ -1,5 +1,7 @@
 import os
 import re
+import threading
+import traceback
 
 # Several test runs at the same time each need a database of their own: JOBWEB_TEST_DATABASE=2 to 8.
 HOST = f"127.0.0.1:5434/jobweb_test{os.environ.get('JOBWEB_TEST_DATABASE', '')}"
@@ -16,6 +18,7 @@ import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import (  # noqa: E402
     create_engine,
+    event,
     select,  # noqa: E402
     text,
 )
@@ -52,6 +55,29 @@ def clean(owner_engine):
     ranking.forget()
     flood.counts.clear()
     alerts._sent.clear()
+
+
+@pytest.fixture(autouse=True)
+def one_connection_each():
+    """Whoever holds a connection and waits for a second one can block the whole site when all are in use."""
+    held, twice = threading.local(), []
+
+    def taken(*_):
+        held.count = getattr(held, "count", 0) + 1
+        ours = [f for f in traceback.extract_stack() if f"{os.sep}app{os.sep}" in f.filename]
+        if held.count > 1 and ours:
+            twice.append(" > ".join(f"{os.path.basename(f.filename)}:{f.lineno}" for f in ours))
+
+    def given_back(*_):
+        held.count = getattr(held, "count", 1) - 1
+
+    pool = db.get_engine().pool
+    event.listen(pool, "checkout", taken)
+    event.listen(pool, "checkin", given_back)
+    yield
+    event.remove(pool, "checkout", taken)
+    event.remove(pool, "checkin", given_back)
+    assert not twice, twice[0]
 
 
 @pytest.fixture(autouse=True)

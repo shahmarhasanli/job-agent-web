@@ -31,15 +31,26 @@ class Base(DeclarativeBase):
     )
 
 
+# The server's database takes 35. The site and the worker each have their own, and during a release two versions run.
+CONNECTIONS = 8
+
+
 @cache
 def get_engine() -> Engine:
+    """Who gets no connection in 5 seconds gets sqlalchemy.exc.TimeoutError, which app/main.py answers with "busy"."""
+    url = get_settings().database_url.get_secret_value()
     # hide_parameters: a database error in the log must not show what people entered.
-    return create_engine(get_settings().database_url.get_secret_value(), pool_pre_ping=True, hide_parameters=True)
+    return create_engine(
+        url, pool_size=CONNECTIONS, max_overflow=0, pool_timeout=5, pool_pre_ping=True, hide_parameters=True
+    )
 
 
 @contextmanager
 def session() -> Iterator[Session]:
-    """One transaction without an owner, for signing in and shared data. Can't touch personal tables."""
+    """One transaction without an owner, for signing in and shared data. Can't touch personal tables.
+
+    Never open a session inside another one: when every connection is taken, both would wait for each other.
+    """
     with Session(get_engine(), expire_on_commit=False) as s, s.begin():
         yield s
 

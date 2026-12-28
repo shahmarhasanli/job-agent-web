@@ -17,4 +17,6 @@ while true; do
 done &
 
 # No proxy headers: ratelimit.py reads visitors' addresses itself. No access log: it would keep them.
-exec python -m uvicorn app.main:app --host 0.0.0.0 --port "${PORT:-8000}" --no-proxy-headers --no-access-log
+# --timeout-keep-alive: longer than the 4 minutes of Azure's own proxy, which else sends requests to a closed line.
+exec python -m uvicorn app.main:app --host 0.0.0.0 --port "${PORT:-8000}" --no-proxy-headers --no-access-log \
+    --timeout-keep-alive 250

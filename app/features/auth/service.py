@@ -69,7 +69,7 @@ def user_for_email(s: Session, email: str, address: str, language: str = "en") -
     """The account for a proven email, made on the first sign-in. `address` is the IP address it comes from."""
     if known := s.scalars(select(User).where(User.email == email)).first():
         return known
-    enforce("new-account", address, 10, timedelta(days=1))  # each account can spend AI money
+    enforce("new-account", address, 10, timedelta(days=1), s)  # each account can spend AI money
     s.execute(
         insert(User)
         .values(id=uuid.uuid4(), email=email, name="", language=language, created_at=db.now(), seen_at=db.now())

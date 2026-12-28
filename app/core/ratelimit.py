@@ -5,13 +5,14 @@ Windows are fixed, so in the worst case someone gets two windows' worth in a row
 
 import time
 from collections import Counter
+from contextlib import nullcontext
 from datetime import datetime, timedelta
 from ipaddress import ip_address, ip_network
 
 from fastapi import Request
 from sqlalchemy import String
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from app.core import db
 from app.core.config import get_settings
@@ -27,16 +28,16 @@ class RateLimit(db.Base):
     count: Mapped[int]
 
 
-def enforce(name: str, subject: str, limit: int, window: timedelta) -> None:
-    """Count one try, and refuse it when `subject` had more than `limit` in this window."""
+def enforce(name: str, subject: str, limit: int, window: timedelta, s: Session | None = None) -> None:
+    """Count one try, and refuse it when `subject` had more than `limit` in this window. Pass `s` when one is open."""
     now = db.now()
     seconds = int(window.total_seconds())
     number = int(now.timestamp()) // seconds
     ends = datetime.fromtimestamp((number + 1) * seconds, now.tzinfo)
     row = insert(RateLimit).values(key=keyed_hash("limit", f"{name}\0{subject}\0{number}"), expires_at=ends, count=1)
     query = row.on_conflict_do_update(index_elements=["key"], set_={"count": RateLimit.count + 1})
-    # Its own transaction: a try counts even when the request fails afterwards.
-    with db.session() as s:
+    # Without `s`, its own transaction: a try counts even when the request fails afterwards.
+    with nullcontext(s) if s else db.session() as s:
         count = s.scalar(query.returning(RateLimit.count))
         db.delete_expired(s, RateLimit)
     if count > limit:

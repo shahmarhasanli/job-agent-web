@@ -16,6 +16,7 @@ uv run python -m evals.check --tokens 400000   # the real AI on made-up CVs. Cos
 uv run python -m evals.applying --tokens 250000   # the same for scores, letters and form answers. Ask first.
 uv run python -m evals.english --tokens 100000   # the same for the English versions of CV lines. Ask first.
 uv run python -m scripts.workflows write    # after changing AI instructions. Then: check, pin (see README)
+uv run python -m scripts.load                # 50 made-up people at once, for free: speed and database connections
 uv run python -m scripts.backup make backups    # then: check <file>, which restores it into a temporary database
 uv run ruff check . ; uv run ruff format .
 uv run pytest                               # needs the local database; JOBWEB_TEST_DATABASE=2 to 8 for runs side by side
@@ -83,6 +84,7 @@ In development, sign-in codes appear in the API's log instead of an email.
   no model: the ShahAgent workspace decides. After a change: `scripts.workflows write`, save it in the workspace, then
   `pin`.
 - Every screen that uses AI must also work without it. Call `llm.ask` with no database session open.
+- Never open a database session inside another: with 8 connections, they could wait for each other. A test checks it.
 - Slow AI work is a queue task, except typed wishes and pasted text. A task can start over at any point (a restart, an
   outage), so it returns `llm`'s problem unchanged, and asks `queue.wanted(s)` before it replaces something the person
   can change. The same question in the same task gets the run it had, and is paid for once.

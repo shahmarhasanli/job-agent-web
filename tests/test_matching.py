@@ -1,3 +1,5 @@
+import threading
+import time
 from datetime import timedelta
 
 import pytest
@@ -8,11 +10,16 @@ from app.core import db, queue
 from app.core.config import get_settings
 from app.core.llm import LlmUsage
 from app.features.guide.schemas import Search
-from app.features.jobs.models import Job
+from app.features.jobs.models import Feed, Job
 from app.features.matching import ranking, scoring
 from app.features.matching.models import UserJob
 from tests import fakes
 from tests.fakes import SEARCH
+
+
+def copy_of(job: Job, **changes) -> Job:
+    values = {c.key: getattr(job, c.key) for c in Job.__table__.columns if c.key != "id"}
+    return Job(**values | changes)
 
 
 def titles(search: dict) -> list[str]:
@@ -84,6 +91,114 @@ def test_better_and_newer_jobs_come_first(add):
 def test_a_plain_title_beats_a_longer_one(add):
     add({"title": "AI Engineer"}, {"title": "AI Solutions Engineer, Banking"})
     assert titles(SEARCH)[0] == "AI Engineer"
+
+
+def test_the_same_search_is_ranked_once_until_the_jobs_change(add, monkeypatch):
+    add({}, {})
+    counted, rank = [], ranking._rank
+    monkeypatch.setattr(ranking, "_rank", lambda *a: counted.append(1) or rank(*a))
+    assert titles(SEARCH) == titles(dict(SEARCH)) and len(counted) == 1
+    assert titles(SEARCH | {"wishes": "no banks"}) and len(counted) == 1  # only the AI reads those
+    titles(SEARCH | {"regions": ["africa"]})
+    assert len(counted) == 2
+    add({})
+    assert len(titles(SEARCH)) == 3
+
+
+def test_kept_rankings_do_not_pile_up(add, monkeypatch):
+    monkeypatch.setattr(ranking, "SEARCHES", 2)
+    add({})
+    for skill in ("a", "b", "c"):
+        titles(SEARCH | {"skills": [skill]})
+    assert len(ranking.board()._ranked) == 2
+
+
+def aged(monkeypatch, refresh) -> None:
+    """The jobs in memory are old now."""
+    monkeypatch.setattr(ranking, "_checked", time.monotonic() - ranking.FRESH)
+    monkeypatch.setattr(ranking, "_refresh", refresh)
+
+
+def test_visitors_never_wait_for_new_jobs(add, monkeypatch):
+    add({})
+    old, begin, done, real = ranking.board(), threading.Event(), threading.Event(), ranking._refresh
+
+    def slow():
+        begin.wait(10)
+        real()
+        done.set()
+
+    aged(monkeypatch, slow)
+    with db.session() as s:
+        s.add(copy_of(s.scalars(select(Job)).one(), external_id="new", company="New"))
+        s.execute(update(Feed).values(tried_at=db.now()))
+    assert ranking.board() is old and ranking.board() is old  # one refresh runs, and nobody waits for it
+    begin.set()
+    assert done.wait(10)
+    assert len(ranking.board().roles) == 2
+
+
+def test_new_jobs_come_with_the_rankings_of_the_last_visitors(add, monkeypatch):
+    add({})
+    titles(SEARCH)
+    counted, rank = [], ranking._rank
+    monkeypatch.setattr(ranking, "_rank", lambda *a: counted.append(1) or rank(*a))
+    old = ranking.board()
+    ranking._replace(old)
+    assert ranking.board() is not old and len(counted) == 1
+    ranking._replace(ranking.board())  # nobody came since then
+    assert len(counted) == 1
+    assert titles(SEARCH) and len(counted) == 2
+
+
+@pytest.mark.parametrize(
+    ("skills", "text", "count"),
+    [
+        (["ai"], "retail", 0),
+        (["ai", "c"], "ai, c#", 1),
+        (["c#", "c++", ".net"], "c#/c++ (.net)", 3),
+        (["net"], ".net", 0),
+        (["sql", "sql server"], "sql server", 1),
+        (["sql", "sql server"], "sql server and sql", 2),
+        (["go"], "google, mango, go", 1),
+        (["python"], "python python", 1),
+    ],
+)
+def test_skills_are_found_as_whole_words(skills, text, count):
+    assert ranking._count(skills, text) == count
+
+
+def test_a_title_is_found_by_its_last_or_by_all_its_words(add):
+    add(
+        {"title": "Engineer"},
+        {"title": "Platform Engineer (AI)"},
+        {"title": "AI, Engineer Programs"},
+        {"title": "AI Artist"},
+    )
+    assert set(titles({"titles": ["AI Engineer"]})) == {"Platform Engineer (AI)", "AI, Engineer Programs"}
+
+
+def test_nothing_is_loaded_when_no_board_was_checked(add, monkeypatch):
+    add({})
+    old = ranking.board()
+    monkeypatch.setattr(ranking, "_load", lambda: pytest.fail("loaded"))
+    with ranking._loading:
+        pass
+    ranking._loading.acquire()
+    ranking._refresh()
+    assert ranking.board() is old and not ranking._loading.locked()
+
+
+def test_trouble_with_new_jobs_keeps_the_old_ones(add, monkeypatch, caplog):
+    add({})
+    old = ranking.board()
+    with db.session() as s:
+        s.execute(update(Feed).values(tried_at=db.now()))
+    monkeypatch.setattr(ranking, "_load", lambda: 1 / 0)
+    ranking._loading.acquire()
+    ranking._refresh()
+    assert ranking.board() is old and not ranking._loading.locked()
+    assert "ZeroDivisionError" in caplog.text
 
 
 def test_one_company_does_not_fill_the_list(add):

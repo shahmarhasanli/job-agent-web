@@ -53,6 +53,7 @@ export const en = {
   error_too_many_tries: "Too many tries. Please wait up to an hour and try again.",
   error_email_failed: "The email couldn't be sent. Please try again in a few minutes.",
   error_invalid: "Check the email address. It should look like name@example.com.",
+  error_busy: "Many people are using the site right now. Please try again in a moment.",
   error_offline: "We can't reach the site. Check your internet connection and try again.",
   error_other: "Something went wrong on our side. Please try again.",
   error_retry: "Try again",

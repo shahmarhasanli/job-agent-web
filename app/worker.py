@@ -31,7 +31,7 @@ def _repeat(work, wait: float, stop: threading.Event) -> None:
 
 def _fetch() -> bool:
     if checked := jobs.fetch_due():
-        ranking.forget()
+        ranking.reload()
         log.info("Checked %s job boards", checked)
     return False
 

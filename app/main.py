@@ -1,3 +1,4 @@
+import threading
 from contextlib import asynccontextmanager
 from datetime import date
 from urllib.parse import urlsplit
@@ -7,6 +8,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel
+from sqlalchemy.exc import TimeoutError as NoConnection
 
 from app.core import alerts, db, pages, worker_life
 from app.core.config import ROOT, get_settings
@@ -18,6 +20,7 @@ from app.features.applications.router import router as applications
 from app.features.auth.google import router as google
 from app.features.auth.router import router as auth
 from app.features.guide.router import router as guide
+from app.features.matching import ranking
 from app.features.matching.router import router as matching
 from app.features.profile.router import router as profile
 
@@ -43,6 +46,7 @@ async def lifespan(_app: FastAPI):
     if not get_settings().production:
         db.migrate()  # in production a separate step does this, with the owner's password
     db.check_role()
+    threading.Thread(target=ranking.board, daemon=True).start()  # so the first visitor doesn't wait for it
     yield
 
 
@@ -74,6 +78,9 @@ async def protect(request: Request, call_next):
         return JSONResponse({"detail": {"code": "too_many_tries"}}, 429, {"Retry-After": "60"})
     try:
         response = await call_next(request)
+    except NoConnection:
+        await run_in_threadpool(alerts.tell, "busy", "Visitors were turned away: all database connections are in use.")
+        response = JSONResponse({"detail": {"code": "busy"}}, 503, {"Retry-After": "5"})
     except Exception as e:
         # The path without its numbers: the same trouble with another job is the same trouble.
         where = f"{request.method} {getattr(request.scope.get('route'), 'path', 'unknown')}"

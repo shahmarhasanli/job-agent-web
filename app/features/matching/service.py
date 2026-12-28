@@ -35,11 +35,13 @@ def left_today(s: Session, user_id: uuid.UUID) -> int:
 # ---------- scoring ----------
 
 
-def _todo(s: Session, search: Search, basis: str, count: int) -> list[list[int]]:
+def _todo(user_id: uuid.UUID, search: Search, basis: str, count: int) -> list[list[int]]:
     """The jobs to judge next, as the ids of each role: new ones first, then those judged on an older profile."""
-    mine = {r.job_id: r for r in s.scalars(select(UserJob))}
+    found = ranking.rank(search)
+    with db.owned_session(user_id) as s:
+        mine = {r.job_id: r for r in s.scalars(select(UserJob))}
     new, old = [], []
-    for match in ranking.rank(search):
+    for match in found:
         rows = [mine[j.id] for j in match.role.jobs if j.id in mine]
         if any(r.mark == "hidden" for r in rows):
             continue
@@ -62,9 +64,9 @@ def _score(user_id: uuid.UUID, job_id: int | None) -> str:
     with db.owned_session(user_id) as s:
         search = current_search(s, get_guide(s, user_id))
         person = scoring.candidate(s, search)
-        if person is None:
-            return "no_profile"
-        todo = [[job_id]] if job_id else _todo(s, search, scoring.basis(person), count)
+    if person is None:
+        return "no_profile"
+    todo = [[job_id]] if job_id else _todo(user_id, search, scoring.basis(person), count)
     stopped = ""
 
     def one(ids: list[int]) -> str:
@@ -174,9 +176,11 @@ def more_jobs(user_id: uuid.UUID, page: int) -> MoreJobs:
     """Jobs that passed the free checks and that the AI hasn't judged for this person."""
     with db.owned_session(user_id) as s:
         search = current_search(s, get_guide(s, user_id))
+    ranked = ranking.rank(search)
+    with db.owned_session(user_id) as s:
         mine = {r.job_id: r for r in s.scalars(select(UserJob))}
         known = {i for i, r in mine.items() if r.score is not None or r.mark == "hidden"} | set(stages(s))
-        found = [m for m in ranking.rank(search) if not any(j.id in known for j in m.role.jobs)]
+        found = [m for m in ranked if not any(j.id in known for j in m.role.jobs)]
         shown = found[page * PAGE : (page + 1) * PAGE]
         jobs = {j.id: j for j in s.scalars(select(Job).where(Job.id.in_([m.jobs[0].id for m in shown])))}
     cards = []
