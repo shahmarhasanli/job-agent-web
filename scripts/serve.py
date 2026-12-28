@@ -48,7 +48,7 @@ def made_up_application(listed: str, title: str, company: str) -> dict:
 def made_up_ai() -> None:
     from pydantic import SecretStr
 
-    from app.core import llm
+    from app.core import shahagent
     from app.core.config import get_settings
     from tests.fakes import AZ_IN_ENGLISH, VERDICT, Ai, answer, az_answer
 
@@ -77,7 +77,7 @@ def made_up_ai() -> None:
     ai = Ai(time)
     ai.answers, ai.english = [reply], AZ_IN_ENGLISH
     client = httpx.Client(base_url="https://shahagent.test", transport=httpx.MockTransport(ai))
-    llm.client = lambda: client
+    shahagent.client = lambda: client
     get_settings().shahagent_key = SecretStr("made-up")
 
 

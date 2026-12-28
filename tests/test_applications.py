@@ -10,9 +10,9 @@ from app.core import db, queue
 from app.core.config import get_settings
 from app.core.llm import LlmUsage
 from app.features.applications import messages, questions, render, service, tailor
-from app.features.applications.models import Application
 from app.features.applications.verify import unsupported
 from app.features.jobs.models import Feed, Job
+from app.features.matching.models import Application
 from app.features.profile.models import FactKind
 from tests import fakes
 

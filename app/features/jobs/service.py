@@ -13,10 +13,9 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.core import db
-from app.features.jobs import sources
+from app.features.jobs import relocation, sources
 from app.features.jobs.models import Feed, Job
 from app.features.jobs.sources import FetchedJob, Problem, SourceError
-from app.features.matching import relocation
 
 log = logging.getLogger(__name__)
 

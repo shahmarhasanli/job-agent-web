@@ -8,7 +8,7 @@ import pytest
 from pydantic import BaseModel, SecretStr
 from sqlalchemy import select, text, update
 
-from app.core import db, llm, mail, workflows
+from app.core import db, llm, mail, shahagent, workflows
 from app.core.config import get_settings
 from app.core.gate import Gate
 from app.core.llm import LlmError, LlmUsage, Problem
@@ -144,13 +144,13 @@ def test_what_is_sent(ana, ai, monkeypatch):
 def test_the_key_is_sent_and_only_there(monkeypatch):
     monkeypatch.undo()  # the real client, which connects only when it is used
     monkeypatch.setattr(get_settings(), "shahagent_key", SecretStr("sa_secret"))
-    llm.client.cache_clear()
+    shahagent.client.cache_clear()
     try:
-        assert llm.client().headers["Authorization"] == "Bearer sa_secret"
-        assert str(llm.client().base_url) == "https://core.simaizeer.org/api/v1/public/"
+        assert shahagent.client().headers["Authorization"] == "Bearer sa_secret"
+        assert str(shahagent.client().base_url) == "https://core.simaizeer.org/api/v1/public/"
         assert "sa_secret" not in repr(get_settings())
     finally:
-        llm.client.cache_clear()
+        shahagent.client.cache_clear()
 
 
 def test_a_slow_run_is_waited_for(ana, ai):
@@ -182,7 +182,7 @@ def test_without_an_answer_only_what_may_be_billed_counts(ana, ai, trouble, toke
     ai.trouble = [trouble] * 9
     assert problem(ana) == Problem.UNAVAILABLE
     (row,) = rows()
-    assert row.tokens == pytest.approx(tokens, abs=100) and len(ai.requests) == llm.LOST
+    assert row.tokens == pytest.approx(tokens, abs=100) and len(ai.requests) == shahagent.LOST
 
 
 def test_a_run_that_takes_too_long_is_continued_by_the_next_request(ana, ai):

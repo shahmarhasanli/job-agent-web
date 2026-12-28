@@ -14,7 +14,6 @@ from app.core import db, llm, queue
 from app.core.errors import AppError
 from app.core.llm import LlmError
 from app.features.applications import messages, questions, render, tailor
-from app.features.applications.models import Application
 from app.features.applications.schemas import (
     ApplicationState,
     Choice,
@@ -29,7 +28,7 @@ from app.features.guide.schemas import Fact
 from app.features.jobs.models import Feed, Job
 from app.features.jobs.sources import SourceError, greenhouse
 from app.features.matching import service as matching
-from app.features.matching.models import UserJob
+from app.features.matching.models import Application, UserJob
 from app.features.profile import english
 from app.features.profile.models import FactKind, FactStatus, ProfileFact, SavedAnswer
 
@@ -210,6 +209,9 @@ def english_changed(s: Session, fact: ProfileFact, before: str) -> None:
         if fact.kind == FactKind.SUMMARY:
             draft.summary = "\n\n".join(after if p == before else p for p in draft.summary.split("\n\n"))
         row.draft = draft.model_dump()
+
+
+english.on_change.append(english_changed)
 
 
 def paste_questions(s: Session, job_id: int, text: str) -> None:

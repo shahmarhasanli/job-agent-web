@@ -8,8 +8,8 @@ from pypdf import PdfReader
 from sqlalchemy import select, update
 
 from app.core import db, queue
-from app.features.applications.models import Application
 from app.features.auth.models import User
+from app.features.matching.models import Application
 from app.features.profile import english
 from app.features.profile.models import FactKind, ProfileFact
 from tests import fakes

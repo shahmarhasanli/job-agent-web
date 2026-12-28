@@ -7,6 +7,7 @@ ShahAgent saves. The site runs the revision in `workflows/revisions.json`, so an
 import json
 import re
 from dataclasses import dataclass
+from enum import StrEnum
 from functools import cache
 
 from pydantic import BaseModel, ValidationError
@@ -17,6 +18,13 @@ FOLDER = ROOT / "workflows"
 KEEP_HOURS = 2  # the shortest time ShahAgent can keep a run's texts
 MAX_TEXT = 20_000  # the longest instructions ShahAgent accepts
 _DATA_TAGS = re.compile(r"</?\s*data\b[^>]*>", re.I)
+
+
+class Problem(StrEnum):
+    PERSON_LIMIT = "person_limit"  # this person used their month
+    SITE_LIMIT = "site_limit"  # the site used its month
+    UNAVAILABLE = "unavailable"  # not set up, over ShahAgent's limits, busy or offline
+    FAILED = "failed"  # this one request gave no usable answer
 
 
 @dataclass(frozen=True)

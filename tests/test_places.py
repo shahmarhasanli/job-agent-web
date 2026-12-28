@@ -1,7 +1,7 @@
 import pytest
 
-from app.features.matching.places import NAMES, REGIONS, allowed
-from app.features.matching.relocation import Relocation, read
+from app.features.jobs.places import NAMES, REGIONS, allowed
+from app.features.jobs.relocation import Relocation, read
 
 MINE = ("home", "europe", "southeast_asia")
 

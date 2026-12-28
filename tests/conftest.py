@@ -23,7 +23,7 @@ from sqlalchemy import (  # noqa: E402
     text,
 )
 
-from app.core import alerts, db, files, llm, mail, queue, workflows  # noqa: E402
+from app.core import alerts, db, files, llm, mail, queue, shahagent, workflows  # noqa: E402
 from app.core.config import get_settings  # noqa: E402
 from app.features.auth.models import User  # noqa: E402
 from app.features.jobs.models import Feed, Job  # noqa: E402
@@ -85,7 +85,7 @@ def no_network(monkeypatch):
     def refuse(*_):
         raise AssertionError("A test tried to reach ShahAgent")
 
-    monkeypatch.setattr(llm, "client", refuse)
+    monkeypatch.setattr(shahagent, "client", refuse)
 
 
 @pytest.fixture(autouse=True)
@@ -109,7 +109,8 @@ def ai(monkeypatch) -> Ai:
     clock = Clock()
     fake = Ai(clock)
     client = httpx.Client(base_url="https://shahagent.test/api/v1/public", transport=httpx.MockTransport(fake))
-    monkeypatch.setattr(llm, "client", lambda: client)
+    monkeypatch.setattr(shahagent, "client", lambda: client)
+    monkeypatch.setattr(shahagent, "time", clock)
     monkeypatch.setattr(llm, "time", clock)
     monkeypatch.setattr(workflows, "revisions", dict)
     return fake

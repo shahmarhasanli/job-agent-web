@@ -12,7 +12,7 @@ import sys
 
 import httpx
 
-from app.core import llm
+from app.core import shahagent
 from app.core.config import get_settings
 from app.core.workflows import FOLDER, Workflow, revisions
 from app.features.applications.questions import ANSWER_QUESTIONS
@@ -57,7 +57,7 @@ def look(workflow: Workflow, revision: int | None) -> dict | str:
     """The workflow as the workspace has it, or what is wrong."""
     try:
         params = {"revision": revision} if revision else {}
-        response = llm.client().get(f"/workflows/{workflow.slug}", params=params)
+        response = shahagent.client().get(f"/workflows/{workflow.slug}", params=params)
     except httpx.HTTPError as e:
         return f"ShahAgent can't be reached: {type(e).__name__}"
     if response.status_code == 401:

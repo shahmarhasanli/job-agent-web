@@ -6,7 +6,7 @@ import re
 import httpx
 import pytest
 
-from app.core import llm, workflows
+from app.core import shahagent, workflows
 from app.core.workflows import FOLDER, MAX_TEXT
 from scripts import workflows as script
 
@@ -51,7 +51,7 @@ def workspace(monkeypatch, tmp_path):
         return httpx.Response(200, json=found[slug]) if known else httpx.Response(404)
 
     client = httpx.Client(base_url="https://shahagent.test", transport=httpx.MockTransport(respond))
-    monkeypatch.setattr(llm, "client", lambda: client)
+    monkeypatch.setattr(shahagent, "client", lambda: client)
     monkeypatch.setattr(workflows, "FOLDER", tmp_path)
     monkeypatch.setattr(script, "FOLDER", tmp_path)
     workflows.revisions.cache_clear()

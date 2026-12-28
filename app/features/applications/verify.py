@@ -7,8 +7,9 @@ meaning, so the user still reads every text next to the original.
 import re
 from collections.abc import Iterable
 
+from app.features.profile.numbers import NUMBER, plain, plain_numbers
+
 WORD = re.compile(r"[^\W\d_][\w+#]*")
-NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 SENTENCE_START = re.compile(r"(?:^|[.!?:\n•])[\s\"'“”‘’(–-]*$")
 
 # Names that are often written in lower case or start a sentence, where capitals prove nothing.
@@ -82,21 +83,12 @@ def _stem(word: str) -> str:
     return word.removesuffix("s") if len(word) > 3 else word
 
 
-def _number(text: str) -> str:
-    return re.sub(r"[.,](?=\d{3}\b)", "", text).replace(",", ".")
-
-
-def plain_numbers(text: str) -> list[str]:
-    """Every number in a text, written the same way: 12,000 and 12000 are one."""
-    return [_number(n) for n in NUMBER.findall(text)]
-
-
 def unsupported(text: str, sources: Iterable[str], allowed_phrases: Iterable[str] = ()) -> list[str]:
     """The words and numbers in `text` that no source contains, in order and without repeats."""
     known_text = "\n".join(sources)
     words = {_stem(w) for w in WORD.findall(known_text)}
     lower = {w.casefold() for w in WORD.findall(known_text)}
-    numbers = {_number(n) for n in NUMBER.findall(known_text)}
+    numbers = set(plain_numbers(known_text))
     numbers |= {DIGITS[w] for w in lower & DIGITS.keys()}
     folded = _fold(known_text)
     for pattern, english in TRANSLATED:
@@ -124,6 +116,6 @@ def unsupported(text: str, sources: Iterable[str], allowed_phrases: Iterable[str
         if technical or named or low in KNOWN_TECH or low in QUANTITIES:
             found[word] = None
     for number in NUMBER.findall(text):
-        if _number(number) not in numbers:
+        if plain(number) not in numbers:
             found[number] = None
     return list(found)

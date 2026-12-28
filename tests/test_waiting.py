@@ -5,7 +5,7 @@ from datetime import timedelta
 import pytest
 from sqlalchemy import select, update
 
-from app.core import db, llm, queue
+from app.core import db, queue, shahagent
 from app.core.config import get_settings
 from app.core.llm import LlmUsage
 from app.features.applications import service
@@ -39,16 +39,16 @@ def tasks() -> list[queue.Task]:
 
 def killed(monkeypatch, ai, during: str) -> None:
     """The worker is stopped while it works on a task, and another one takes over later."""
-    real = llm._run
+    real = shahagent.run
 
-    def run(workflow, *args):
-        result = real(workflow, *args)
+    def run(workflow, *args, **options):
+        result = real(workflow, *args, **options)
         if workflow.slug == during and len([a for a in ai.asked if a["workflow"] == during]) == killed.at:
             raise Killed
         return result
 
     with monkeypatch.context() as m:
-        m.setattr(llm, "_run", run)
+        m.setattr(shahagent, "run", run)
         with pytest.raises(Killed):
             queue.run_next()
     assert not queue.run_next()  # nobody knows yet

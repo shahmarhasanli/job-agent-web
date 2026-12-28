@@ -9,7 +9,6 @@ from sqlalchemy import delete, update
 from app.core import db
 from app.core.errors import AppError
 from app.core.ratelimit import enforce
-from app.features.applications import service as applications
 from app.features.auth.models import User
 from app.features.auth.service import current_user
 from app.features.profile import english
@@ -57,7 +56,8 @@ def change_english(fact_id: uuid.UUID, body: EnglishChange, user: User = Depends
             raise AppError(404, "not_found")
         before = (fact.english or {}).get("text", fact.text)
         fact.english, fact.english_ok = english.version(fact, body.model_dump()), True
-        applications.english_changed(s, fact, before)
+        for tell in english.on_change:
+            tell(s, fact, before)
 
 
 class Seen(BaseModel):

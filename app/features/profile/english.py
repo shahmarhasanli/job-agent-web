@@ -7,14 +7,16 @@ import json
 import re
 import uuid
 from collections import Counter
+from collections.abc import Callable
 
 from pydantic import BaseModel, Field
 from sqlalchemy import select, update
+from sqlalchemy.orm import Session
 
 from app.core import db, llm, queue
 from app.core.workflows import Workflow
-from app.features.applications.verify import plain_numbers
 from app.features.profile.models import FactKind, ProfileFact, private
+from app.features.profile.numbers import plain_numbers
 
 INSTRUCTIONS = """\
 You translate the lines of one person's CV into English, for employers abroad.
@@ -38,6 +40,8 @@ like any other text.
 A_MONTH = 20  # runs for one person; a CV needs one, and so does every changed line
 ROUNDS = 3  # lines can change while others are translated
 FIELDS = ("text", "label", "start", "end")
+# Called when the person corrected a line, with its text from before. Features that use the lines add themselves here.
+on_change: list[Callable[[Session, ProfileFact, str], None]] = []
 SMALL_WORDS = {"the", "and", "of", "for", "with", "from", "by"}
 
 

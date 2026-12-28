@@ -29,13 +29,15 @@ In development, sign-in codes appear in the API's log instead of an email.
 ## Layout
 
 - `app/core/`: `ownership.py` (keeps people's data apart), `db.py`, `ratelimit.py`, `mail.py`, `config.py`,
-  `llm.py` (the only place that asks the AI: it runs ShahAgent workflows and holds the token limits),
+  `llm.py` (every AI answer comes through it: the token limits, second tries and outages), `shahagent.py` (talks to
+  ShahAgent; only `llm.py` uses it),
   `gate.py` (lets only `JOBWEB_AI_PARALLEL` runs through at once, urgent ones first),
   `workflows.py` (what a workflow is), `queue.py` (slow work for the worker; a feature
   registers a handler for its kind), `files.py` (uploaded files in Cloudflare R2; the folder `.files` in development).
   `alerts.py` (errors by email, without personal data), `pages.py` (serves `web/dist`), `worker_life.py`,
   `watch.py` (looks every minute for work that waits too long and an AI that fails often).
-- `app/features/<name>/`: one folder per feature. `app/models.py` lists every table; add new models there.
+- `app/features/<name>/`: one folder per feature. Each uses only those below it: `docs/architecture.md` has the order,
+  and `tests/test_borders.py` checks it. `app/models.py` lists every table; add new models there.
 - `app/features/guide/`: `extract.py` + `parse_file.py` (file to text, in its own process), `cv_reader.py` (text to
   facts, each looked up in the CV), `wishes.py` (typed wishes to settings), `cv_file.py` (the stored CV),
   `service.py` (which step comes next).
@@ -43,9 +45,10 @@ In development, sign-in codes appear in the API's log instead of an email.
   the person confirms it with their own words. Applications use `in_english()` copies of the facts, and nothing can be
   downloaded while an English line is unconfirmed.
 - `app/features/jobs/`: jobs shared by everyone. `companies.csv` is the approved list, `sources/` has one file per
-  public feed, `service.py` stores what they return and closes jobs that disappear.
+  public feed, `service.py` stores what they return and closes jobs that disappear, `places.py` and `relocation.py` read
+  locations and visa sentences.
 - `app/features/matching/`: `ranking.py` sorts jobs for free, `scoring.py` has the AI judge the best ones,
-  `service.py` holds the daily limits, `places.py` and `relocation.py` read locations and visa sentences.
+  `service.py` holds the daily limits, `models.py` also has the table of applications.
 - `app/features/applications/`: `tailor.py` (CV and letter from confirmed facts), `verify.py` (finds claims the facts
   don't support; English only), `questions.py` (the form's questions), `render.py` (Word, and PDF with ReportLab and
   the font in `fonts/`, made by `scripts/pdf_font.py`),

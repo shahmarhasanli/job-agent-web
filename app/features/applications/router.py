@@ -9,7 +9,6 @@ from app.core import db, llm, queue
 from app.core.errors import AppError
 from app.core.ratelimit import enforce
 from app.features.applications import questions, service
-from app.features.applications.models import Application
 from app.features.applications.render import PdfFailed
 from app.features.applications.schemas import (
     Answers,
@@ -24,6 +23,7 @@ from app.features.applications.schemas import (
 from app.features.applications.tailor import Draft
 from app.features.auth.models import User
 from app.features.auth.service import current_user
+from app.features.matching.models import Application
 
 router = APIRouter(prefix="/api/applications", tags=["applications"])
 TYPES = {

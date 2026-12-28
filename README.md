@@ -79,6 +79,8 @@ Latin, Cyrillic and Greek letters. For a text with others, such as Arabic, peopl
 
 ## Before strangers use it
 
+`docs/architecture.md` explains how the parts fit together and why.
+
 `docs/server.md` says how to create the server on Azure, put a new version live, and make, test and restore a backup.
 After `npm --prefix web run build` the API also serves the pages, so a server needs no second program for them.
 

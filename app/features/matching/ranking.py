@@ -12,8 +12,8 @@ from sqlalchemy import select
 
 from app.core import alerts, db
 from app.features.guide.schemas import Search
+from app.features.jobs import places
 from app.features.jobs.models import Feed, Job
-from app.features.matching import places
 
 FRESH = 300  # seconds until the list of open jobs in memory is compared with the database
 STORING = timedelta(minutes=5)  # a board's jobs are saved within this time after its check began

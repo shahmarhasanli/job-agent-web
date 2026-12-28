@@ -3,7 +3,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints
 
-from app.features.matching.places import REGIONS
+from app.features.jobs.places import REGIONS
 from app.features.profile.english import numbers_differ
 from app.features.profile.models import ProfileFact
 

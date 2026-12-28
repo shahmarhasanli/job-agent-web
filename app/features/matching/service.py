@@ -11,13 +11,12 @@ from sqlalchemy.orm import Session
 
 from app.core import db, llm, queue
 from app.core.llm import LlmError, Problem
-from app.features.applications.models import Application
 from app.features.auth.models import User
 from app.features.guide.schemas import Search
 from app.features.guide.service import current_search, get_guide
 from app.features.jobs.models import Job
 from app.features.matching import ranking, scoring
-from app.features.matching.models import UserJob
+from app.features.matching.models import Application, UserJob
 from app.features.matching.schemas import JobCard, Matches, MoreJobs, ScoredJob
 
 FIRST_DAY, EVERY_DAY = 10, 3  # jobs judged by AI in 24 hours

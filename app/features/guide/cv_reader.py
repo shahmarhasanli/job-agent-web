@@ -14,7 +14,7 @@ from app.core import llm
 from app.core.workflows import Workflow
 from app.features.guide.extract import CvText
 from app.features.guide.schemas import Search
-from app.features.matching import places
+from app.features.jobs import places
 from app.features.profile.models import FactKind, ProfileFact
 
 INSTRUCTIONS = """\
