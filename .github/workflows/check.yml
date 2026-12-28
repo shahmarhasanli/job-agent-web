@@ -1,0 +1,98 @@
+# Runs on every push and pull request, and before every release. It reads the code and changes nothing.
+name: Check
+
+on:
+  push:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  style:
+    name: Python style
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.10.7"
+          python-version: "3.13" # the server's version, in deploy/azure.json
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+
+  python:
+    name: Python tests
+    runs-on: ubuntu-24.04 # has PostgreSQL 16; the tests need 15 or newer
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.10.7"
+          python-version: "3.13"
+      - run: uv sync --locked
+      # Ubuntu keeps initdb and pg_ctl off the PATH. JOBWEB_POSTGRES_BIN isn't enough: the tests remove it.
+      # The server also puts a file into /var/run/postgresql, which only the user postgres may write to.
+      - name: Prepare the installed PostgreSQL
+        run: |
+          bin=$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -n 1)
+          "$bin/initdb" --version
+          echo "$bin" >> "$GITHUB_PATH"
+          sudo mkdir -p /var/run/postgresql
+          sudo chown "$USER" /var/run/postgresql
+      - run: uv run python -m scripts.database start
+      - run: uv run pytest
+      - name: Show the database's log
+        if: failure()
+        run: tail -n 100 .postgres/server.log || true
+
+  web:
+    name: Pages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+  secrets:
+    name: Secrets in the history
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      VERSION: 8.30.1
+      SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # every commit, not only the last one
+          persist-credentials: false
+      # Dependabot doesn't update this one: change VERSION and SHA256 together, from the release's checksums file.
+      - name: Get gitleaks
+        run: |
+          file="$RUNNER_TEMP/gitleaks.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 --output "$file" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz"
+          echo "$SHA256  $file" | sha256sum --check
+          tar --extract --gzip --file "$file" --directory "$RUNNER_TEMP" gitleaks
+      # --redact: this log is public, so a found secret must not be shown in it.
+      - run: '"$RUNNER_TEMP/gitleaks" git --redact --verbose --no-banner .'
