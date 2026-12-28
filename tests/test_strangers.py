@@ -165,7 +165,7 @@ def test_a_failed_task_is_told(ana, owner, outbox, monkeypatch):
     monkeypatch.setitem(queue.handlers, "score", queue.Handler(fail, lambda *_: None))
     queue.add("score", ana.id)
     queue.run_next()
-    assert [s for _, s, _ in outbox] == ["Job agent: A score task failed"] and "SECRET" not in outbox[0][2]
+    assert [s for _, s, _ in outbox] == ["Jobyol: A score task failed"] and "SECRET" not in outbox[0][2]
 
 
 def test_unusable_ai_is_told(ana, owner, ai, outbox):
@@ -173,7 +173,7 @@ def test_unusable_ai_is_told(ana, owner, ai, outbox):
     ai.answers = [fakes.OFF]
     ana.post("/api/matches/find")
     ana.post("/api/guide/wishes", json={"words": "remote work", "current": {}})
-    assert [s for _, s, _ in outbox] == ["Job agent: AI can't be used"]
+    assert [s for _, s, _ in outbox] == ["Jobyol: AI can't be used"]
 
 
 def test_database_errors_do_not_repeat_what_people_entered():

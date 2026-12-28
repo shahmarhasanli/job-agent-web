@@ -284,7 +284,7 @@ def test_a_task_that_stops_its_worker_is_given_up(ana, job, monkeypatch, outbox)
             fakes.time_passes(minutes=3.1)
         assert queue.run_next()
     assert tasks() == [] and application(ana, job)["problem"] == "failed"
-    assert [s for _, s, _ in outbox] == ["Job agent: A prepare task was given up"]
+    assert [s for _, s, _ in outbox] == ["Jobyol: A prepare task was given up"]
 
 
 # ---------- the queue itself ----------

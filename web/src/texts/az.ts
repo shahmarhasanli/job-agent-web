@@ -1,7 +1,7 @@
 import type { Text } from "../i18n";
 
 export const az: Record<Text, string> = {
-  brand: "Job agent",
+  brand: "Jobyol",
   language: "Dil",
   loading: "Yüklənir",
   cancel: "Ləğv et",

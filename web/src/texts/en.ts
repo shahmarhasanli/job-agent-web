@@ -1,5 +1,5 @@
 export const en = {
-  brand: "Job agent",
+  brand: "Jobyol",
   language: "Language",
   loading: "Loading",
   cancel: "Cancel",

@@ -51,7 +51,7 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(
-    title="Job agent",
+    title="Jobyol",
     lifespan=lifespan,
     docs_url=None if get_settings().production else "/api/docs",
     redoc_url=None,

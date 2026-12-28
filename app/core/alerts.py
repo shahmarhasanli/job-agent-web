@@ -35,7 +35,7 @@ def tell(key: str, text: str) -> None:
     to = get_settings().admin_email
     if to and _first(key):
         try:
-            mail.send(to, f"Job agent: {key}", f"{text}\n\nThe same problem isn't emailed again for 6 hours.\n")
+            mail.send(to, f"Jobyol: {key}", f"{text}\n\nThe same problem isn't emailed again for 6 hours.\n")
         except mail.MailFailed:
             log.error("The alert couldn't be emailed")
 

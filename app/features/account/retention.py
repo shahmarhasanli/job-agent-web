@@ -17,13 +17,13 @@ NOTICE = timedelta(days=30)
 EMAILS = {
     "en": (
         "Your account will be deleted in 30 days",
-        "You haven't used your Job agent account for a long time. To protect your data, we'll delete the account and "
+        "You haven't used your Jobyol account for a long time. To protect your data, we'll delete the account and "
         "everything in it in 30 days.\n\nTo keep it, sign in before then: {url}\n\nIf you don't need it any more, "
         "you don't have to do anything.\n",
     ),
     "az": (
         "Hesabınız 30 gündən sonra silinəcək",
-        "Job agent hesabınızdan çoxdandır istifadə etmirsiniz. Məlumatlarınızı qorumaq üçün hesabı və içindəki hər "
+        "Jobyol hesabınızdan çoxdandır istifadə etmirsiniz. Məlumatlarınızı qorumaq üçün hesabı və içindəki hər "
         "şeyi 30 gündən sonra siləcəyik.\n\nHesabı saxlamaq üçün o vaxta qədər daxil olun: {url}\n\nArtıq lazım "
         "deyilsə, heç nə etməyə ehtiyac yoxdur.\n",
     ),

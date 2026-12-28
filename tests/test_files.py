@@ -173,7 +173,7 @@ def test_a_file_that_cannot_be_deleted_now_is_deleted_later(ana, bucket, way, ow
     way(ana)
     assert waiting() == [name]
     ((_, subject, body),) = outbox
-    assert subject == "Job agent: Files can't be deleted" and name not in body and "ana@" not in body
+    assert subject == "Jobyol: Files can't be deleted" and name not in body and "ana@" not in body
     with owner_engine.connect() as c:
         assert c.execute(text("SELECT count(*) FROM cv_files")).scalar_one() == 0
         assert me not in str(c.execute(text("SELECT * FROM file_deletions")).all())

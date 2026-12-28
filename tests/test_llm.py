@@ -333,7 +333,7 @@ def test_a_refused_request_costs_nothing_and_is_told(ana, ai, outbox, monkeypatc
     ai.trouble = [status]
     assert problem(ana) == expected and rows()[0].tokens == 0 and len(ai.requests) == 1
     ((_, subject, body),) = outbox
-    assert subject == "Job agent: AI can't be used" and f"{status}, API_KEY_INVALID" in body
+    assert subject == "Jobyol: AI can't be used" and f"{status}, API_KEY_INVALID" in body
     assert "SECRET" not in body + caplog.text
 
 

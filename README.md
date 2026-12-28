@@ -1,4 +1,4 @@
-# Job agent for the web
+# Jobyol, the job site
 
 A website where people add their CV, see the tech jobs that fit them and why, and get a CV and cover letter
 for each one. Being built in phases; so far it has accounts, private data, the guided start (CV, check, search

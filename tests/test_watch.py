@@ -52,7 +52,7 @@ def test_work_that_waits_too_long(ana, owner):
     wait(20, alive_at=None)
     watch.look()
     watch.look()  # the same trouble is told once
-    assert subjects(owner) == ["Job agent: Work is waiting"] and "20 minutes" in owner[0][2]
+    assert subjects(owner) == ["Jobyol: Work is waiting"] and "20 minutes" in owner[0][2]
 
 
 def test_an_ai_that_fails_often(owner):
@@ -62,7 +62,7 @@ def test_an_ai_that_fails_often(owner):
     assert owner == []
     runs("unfit")
     watch.look()
-    assert subjects(owner) == ["Job agent: AI fails often"] and "2 of 6" in owner[0][2]
+    assert subjects(owner) == ["Jobyol: AI fails often"] and "2 of 6" in owner[0][2]
 
 
 def test_a_few_failures_say_nothing(owner):
