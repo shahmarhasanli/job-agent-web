@@ -13,7 +13,8 @@ from app.features.jobs import service as jobs
 from app.features.matching import ranking
 
 log = logging.getLogger(__name__)
-HELPERS = 6  # tasks done at once
+HELPERS = 4  # tasks done at once
+URGENT_HELPERS = 2  # these do only urgent ones, so they never wait behind the others
 
 
 def _repeat(work, wait: float, stop: threading.Event) -> None:
@@ -35,10 +36,14 @@ def _fetch() -> bool:
     return False
 
 
+def _run_urgent() -> bool:
+    return queue.run_next(urgent=True)
+
+
 def start(stop: threading.Event) -> list[threading.Thread]:
     jobs.sync_companies()
     work = [(worker_life.beat, 60.0), (_fetch, 60.0), (files.delete_due, 60.0), (retention.tidy, 3600.0)]
-    work += [(queue.run_next, 1.0)] * HELPERS
+    work += [(queue.run_next, 1.0)] * HELPERS + [(_run_urgent, 1.0)] * URGENT_HELPERS
     threads = [threading.Thread(target=_repeat, args=(w, wait, stop), daemon=True) for w, wait in work]
     for thread in threads:
         thread.start()

@@ -21,7 +21,7 @@ const SHORT: [keyof ShortProfile, Text, Text?][] = [
 export function CvStep(props: StepProps) {
   const { state, next, go, setKept } = props;
   const { t } = useI18n();
-  const blocked = ["person_limit", "site_limit", "unavailable"].includes(state.problem);
+  const blocked = ["person_limit", "site_limit", "unavailable", "later"].includes(state.problem);
   const [way, setWay] = useState<Way>(blocked ? "short" : "file");
   const [over, setOver] = useState(false);
   const [text, setText] = useState("");
@@ -45,7 +45,7 @@ export function CvStep(props: StepProps) {
   return (
     <>
       <Title title="cv_title">{t("cv_text")}</Title>
-      {problem in TEXTS.en && !error && !busy && <Notice kind="error">{t(problem)}</Notice>}
+      {problem in TEXTS.en && !error && !busy && <Notice kind={state.problem === "later" ? "good" : "error"}>{t(problem)}</Notice>}
       {state.facts.length > 0 && <Notice kind="good">{t("cv_replace")}</Notice>}
 
       {way === "file" && (

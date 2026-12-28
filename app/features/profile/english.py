@@ -106,13 +106,13 @@ def waiting(facts: list[ProfileFact]) -> list[ProfileFact]:
     return [f for f in facts if f.english is None and (f.text or f.start or f.end) and not private(f)]
 
 
-def status(facts: list[ProfileFact], translating: bool) -> str:
-    """working, ready, or missing: it couldn't be made, and the CV isn't in English."""
+def status(facts: list[ProfileFact], task: str | None) -> str:
+    """working or ready. Otherwise the CV isn't in English: later (it will still be made), or missing."""
     if not waiting(facts):
         return "ready"
-    if translating:
-        return "working"
-    return "ready" if looks_english(facts) else "missing"
+    if task == "working":
+        return task
+    return "ready" if looks_english(facts) else task or "missing"
 
 
 def unconfirmed(facts: list[ProfileFact]) -> list[ProfileFact]:

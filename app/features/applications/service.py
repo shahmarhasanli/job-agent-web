@@ -119,11 +119,13 @@ def _prepare(user_id: uuid.UUID, job_id: int) -> str:
             problem = e.problem
     if draft or not row.draft or _outdated(row, facts):
         _store(user_id, job_id, draft or tailor.original(facts), by_ai=draft is not None)
-    return problem or _answer(user_id, job_id)
+    return problem
 
 
 def _store(user_id: uuid.UUID, job_id: int, draft: Draft, *, by_ai: bool) -> None:
     with db.owned_session(user_id) as s:
+        if not queue.wanted(s):
+            return  # they changed the text themselves meanwhile
         row, _ = get(s, job_id, change=True)
         row.draft, row.by_ai, row.approved_words = draft.model_dump(), by_ai, []
 
@@ -164,16 +166,28 @@ def _report(user_id: uuid.UUID, job_id: int, problem: str) -> None:
             row.problem = problem
 
 
-queue.handlers["prepare"] = queue.Handler(_prepare, _report)
+def _report_prepared(user_id: uuid.UUID, job_id: int, problem: str) -> None:
+    """The form's questions are a task of their own, so trouble there never costs another letter."""
+    _report(user_id, job_id, problem)
+    with db.owned_session(user_id) as s:
+        row = s.scalars(select(Application).where(Application.job_id == job_id)).first()
+        todo = row is not None and not problem and bool(questions.still_open(row.questions))
+    if todo:
+        queue.add("answers", user_id, job_id)
+
+
+queue.handlers["prepare"] = queue.Handler(_prepare, _report_prepared)
 queue.handlers["answers"] = queue.Handler(_answer, _report)
 
 
 # ---------- editing ----------
 
 
-def save_draft(s: Session, job_id: int, draft: Draft) -> None:
-    """The person's own version. They may leave out any line."""
+def save_draft(s: Session, job_id: int, draft: Draft, *, stopped: bool = False) -> None:
+    """The person's own version. They may leave out any line. `stopped`: they didn't wait for the AI's."""
     row, _ = get(s, job_id, change=True)
+    if stopped and not row.by_ai:
+        row.problem = queue.LATER
     ids = {str(f.id): f.kind for f in confirmed(s)}
     row.draft = draft.model_copy(
         update={
@@ -319,24 +333,31 @@ def _draft(row: Application, mine: list[ProfileFact], facts: list[ProfileFact]) 
 
 
 def _english_lines(mine: list[ProfileFact], status: str) -> list[Fact]:
-    lines = english.unconfirmed(mine) + (english.waiting(mine) if status == "missing" else [])
+    lines = english.unconfirmed(mine) + (english.waiting(mine) if status in ("missing", "later") else [])
     return sorted(map(Fact.of, lines), key=lambda f: not f.check_numbers)
+
+
+def _problem(row: Application, tasks: dict[str, str]) -> str:
+    """later: the texts will still be written. rest_later: they are there, and something else is still to come."""
+    if tasks.get("prepare") == "later":
+        return "rest_later" if row.by_ai else "later"
+    return "rest_later" if tasks.get("answers") == "later" else row.problem
 
 
 def state(user_id: uuid.UUID, job_id: int) -> ApplicationState:
     tasks = queue.waiting(user_id)
-    kinds = {kind for kind, waiting_for in tasks if waiting_for == job_id}
+    here = {k: how for (k, waiting_for), how in tasks.items() if waiting_for == job_id and k in ("prepare", "answers")}
     with db.owned_session(user_id) as s:
         (row, job), mine = get(s, job_id), own(s)
-        facts, status = english.in_english(mine), english.status(mine, ("english", None) in tasks)
+        facts, status = english.in_english(mine), english.status(mine, tasks.get(("english", None)))
         draft = _draft(row, mine, facts)
         name = next((f.text for f in facts if f.kind == FactKind.CONTACT and f.label == "name"), "")
         letter = "\n\n".join(tailor.paragraphs(draft.letter)) if draft else ""
         return ApplicationState(
             job=_job(s, row, job),
             closed=job.closed_at is not None,
-            working=next((k for k in ("prepare", "answers") if k in kinds), ""),
-            problem=row.problem,
+            working=next((k for k in ("prepare", "answers") if here.get(k) == "working"), ""),
+            problem=_problem(row, here),
             by_ai=row.by_ai,
             left_this_month=left_this_month(s, user_id),
             draft=draft,
@@ -366,7 +387,8 @@ def state(user_id: uuid.UUID, job_id: int) -> ApplicationState:
 
 def overview(user_id: uuid.UUID) -> Overview:
     """Every application. Those that need something now come first, then the latest."""
-    working = {job_id for kind, job_id in queue.waiting(user_id) if kind == "prepare"}
+    tasks = queue.waiting(user_id)
+    working = {job_id for (kind, job_id), how in tasks.items() if (kind, how) == ("prepare", "working")}
     now, items = db.now(), []
     with db.owned_session(user_id) as s:
         rows = s.execute(

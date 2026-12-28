@@ -5,14 +5,16 @@ from sqlalchemy import delete, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.core import alerts, db, llm, queue
-from app.features.guide import cv_reader
+from app.core import alerts, db, files, llm, queue
+from app.features.auth.models import User
+from app.features.guide import cv_file, cv_reader, extract
 from app.features.guide.extract import CvText
 from app.features.guide.models import CvFile, Guide
 from app.features.guide.schemas import QUESTIONS, Fact, Search, State, Step, StoredCv
 from app.features.profile import english
 from app.features.profile.models import FactStatus, JobSearch, ProfileFact, SavedAnswer
 
+READ = "read_cv"  # the task that reads the stored file
 READING_LIMIT = timedelta(minutes=7)  # longer than llm.ask may take, so the server must have been restarted
 
 
@@ -26,8 +28,8 @@ def reading(guide: Guide) -> bool:
     return guide.reading_since is not None and guide.reading_since > db.now() - READING_LIMIT
 
 
-def _step(guide: Guide, facts: list[ProfileFact], search: JobSearch | None, unanswered: list) -> Step:
-    if reading(guide):
+def _step(guide: Guide, busy: bool, facts: list[ProfileFact], search: JobSearch | None, unanswered: list) -> Step:
+    if busy:
         return "reading"
     if not facts and "cv" not in guide.skipped:
         return "cv"
@@ -47,13 +49,14 @@ def current_search(s: Session, guide: Guide) -> Search:
 
 
 def state(user_id: uuid.UUID) -> State:
-    translating = ("english", None) in queue.waiting(user_id)
+    tasks = {kind: how for (kind, _), how in queue.waiting(user_id).items()}
     with db.owned_session(user_id) as s:
-        return _state(s, user_id, translating)
+        return _state(s, user_id, tasks)
 
 
-def _state(s: Session, user_id: uuid.UUID, translating: bool) -> State:
+def _state(s: Session, user_id: uuid.UUID, tasks: dict[str, str]) -> State:
     guide = get_guide(s, user_id)
+    busy = reading(guide) or tasks.get(READ) == "working"
     facts = s.scalars(select(ProfileFact).order_by(ProfileFact.position)).all()
     saved = s.scalars(select(JobSearch)).first()
     answers = {a.key: a.answer for a in s.scalars(select(SavedAnswer)) if a.key in QUESTIONS}
@@ -65,9 +68,9 @@ def _state(s: Session, user_id: uuid.UUID, translating: bool) -> State:
     ids = {str(f.id) for f in facts}
     stopped = guide.reading_since is not None and not reading(guide)
     return State(
-        step=_step(guide, facts, saved, unanswered),
-        problem="failed" if stopped else guide.problem,
-        english=english.status(facts, translating),
+        step=_step(guide, busy, facts, saved, unanswered),
+        problem="later" if tasks.get(READ) == "later" else "failed" if stopped else guide.problem,
+        english=english.status(facts, tasks.get("english")),
         facts=[Fact.of(f) for f in facts],
         unclear=[u if u["fact_id"] in ids else u | {"fact_id": None} for u in guide.unclear],
         search=search,
@@ -77,8 +80,16 @@ def _state(s: Session, user_id: uuid.UUID, translating: bool) -> State:
     )
 
 
+def busy(user_id: uuid.UUID) -> bool:
+    """Whether a CV is being read. One that waits for the AI is replaced by whatever the person gives instead."""
+    if queue.waiting(user_id).get((READ, None)) == "working":
+        return True
+    with db.owned_session(user_id) as s:
+        return reading(get_guide(s, user_id))
+
+
 def claim_reading(user_id: uuid.UUID) -> bool:
-    """Only one CV per person is read at a time."""
+    """For a CV that is read in this process. Only one per person at a time."""
     with db.owned_session(user_id) as s:
         get_guide(s, user_id)
         free = or_(Guide.reading_since.is_(None), Guide.reading_since < db.now() - READING_LIMIT)
@@ -96,27 +107,61 @@ def replace_facts(s: Session, facts: list[ProfileFact]) -> None:
         level = [f for f in facts if f.parent_id in above]
 
 
-def read_cv(user_id: uuid.UUID, cv: CvText, language: str) -> None:
-    """Runs after the upload was answered. The CV is only in memory here."""
-    problem, result = "", None
+def _read(user_id: uuid.UUID, cv: CvText, language: str) -> str:
+    """Returns the problem that stopped it, or nothing."""
     try:
-        result = cv_reader.read(user_id, cv, language)
+        facts, unclear, suggestion = cv_reader.read(user_id, cv, language)
     except llm.LlmError as e:
-        problem = e.problem
+        return e.problem
     except cv_reader.NotACv:
-        problem = "not_a_cv"
+        return "not_a_cv"
+    with db.owned_session(user_id) as s:
+        guide = s.scalars(select(Guide)).first()
+        if guide is None or not queue.wanted(s):
+            return ""  # the account was deleted, or they gave another CV meanwhile
+        guide.unclear, guide.suggestion = unclear, suggestion.model_dump()
+        guide.skipped = [step for step in guide.skipped if step != "cv"]
+        replace_facts(s, facts)
+    english.start(user_id)
+    return ""
+
+
+def _report(user_id: uuid.UUID, _job_id: int | None, problem: str) -> None:
+    with db.owned_session(user_id) as s:
+        if guide := s.scalars(select(Guide)).first():
+            guide.reading_since, guide.problem = None, problem
+
+
+def read_text(user_id: uuid.UUID, cv: CvText, language: str) -> None:
+    """Runs after the request was answered, in the same process: a text that isn't stored can't wait in the queue."""
+    try:
+        problem = _read(user_id, cv, language)
     except Exception as e:
         alerts.failed("Reading a CV", e)
         problem = "failed"
+    _report(user_id, None, problem)
+
+
+def start_stored(user_id: uuid.UUID) -> None:
+    """Let the worker read the stored file."""
     with db.owned_session(user_id) as s:
-        guide = s.scalars(select(Guide)).first()
-        if guide is None:
-            return  # the account was deleted meanwhile
-        guide.reading_since, guide.problem = None, problem
-        if result:
-            facts, guide.unclear, suggestion = result
-            guide.suggestion = suggestion.model_dump()
-            guide.skipped = [step for step in guide.skipped if step != "cv"]
-            replace_facts(s, facts)
-    if result:
-        english.start(user_id)
+        get_guide(s, user_id).problem = ""
+    queue.add(READ, user_id)
+
+
+def _read_stored(user_id: uuid.UUID, _job_id: int | None) -> str:
+    try:
+        found = cv_file.load(user_id)
+    except files.Unavailable:
+        return queue.LATER
+    if found is None:
+        return ""  # they deleted it meanwhile
+    with db.session() as s:
+        language = s.scalar(select(User.language).where(User.id == user_id))
+    try:
+        return _read(user_id, extract.read_file(found[1]), language or "en")
+    except extract.Unreadable:
+        return "failed"
+
+
+queue.handlers[READ] = queue.Handler(_read_stored, _report)

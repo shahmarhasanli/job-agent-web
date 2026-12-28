@@ -103,8 +103,26 @@ test("the first matches start by themselves and appear one by one", async () => 
   }
 });
 
+test("matches that wait for the AI appear by themselves", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    state = { ...state, problem: "later" };
+    more = [job(1)];
+    open();
+    expect((await screen.findByText(en.match_problem_later)).getAttribute("role")).toBe("status");
+    await card(1); // can be opened meanwhile
+    state = { ...state, problem: "", jobs: [scored(1, 91)] };
+    await vi.advanceTimersByTimeAsync(20_100);
+    await screen.findByText("Great fit");
+    expect(screen.queryByText(en.match_problem_later)).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test.each([
   ["a problem", { problem: "unavailable" }],
+  ["work that waits", { problem: "later" }],
   ["no profile", { has_profile: false }],
   ["an earlier visit", { first_time: false }],
   ["no checks left", { left_today: 0 }],

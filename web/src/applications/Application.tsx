@@ -4,7 +4,7 @@ import { api, errorText, type ApplicationState, type Draft } from "../api";
 import { TEXTS, useI18n, type Text } from "../i18n";
 import { Title } from "../guide/Guide";
 import { Facts } from "../matches/cards";
-import { Button, Notice, useAction } from "../parts";
+import { Button, Notice, POLL, useAction } from "../parts";
 import { CvEditor } from "./CvEditor";
 import { EnglishLines } from "./EnglishLines";
 import { LetterEditor } from "./LetterEditor";
@@ -12,7 +12,6 @@ import { Progress } from "./Progress";
 import { Questions } from "./Questions";
 import { Visa } from "./Visa";
 
-const POLL = 2000;
 
 /** Everything for one job, from top to bottom in the order a person needs it. */
 export function Application() {
@@ -40,11 +39,13 @@ export function Application() {
   const start = useCallback(() => void load().catch((e) => setBroken(errorText(e))), [load]);
   useEffect(start, [start]);
   const working = !!state?.working || state?.english === "working";
+  const waits = !!state && ["later", "rest_later"].includes(state.problem);
+  const later = waits || state?.english === "later";
   useEffect(() => {
-    if (!working) return;
-    const timer = setInterval(start, POLL);
+    if (!working && !later) return;
+    const timer = setInterval(start, working ? POLL.soon : POLL.later);
     return () => clearInterval(timer);
-  }, [working, start]);
+  }, [working, later, start]);
 
   if (!state) {
     return broken ? (
@@ -113,7 +114,9 @@ export function Application() {
       )}
       {state.working !== "prepare" && (
         <>
-          {problem in TEXTS.en && <Notice kind="error">{t(state.by_ai ? "app_problem_answers" : problem)}</Notice>}
+          {problem in TEXTS.en && (
+            <Notice kind={waits ? "good" : "error"}>{t(state.by_ai && !waits ? "app_problem_answers" : problem)}</Notice>
+          )}
           {(!draft || state.outdated) && (
             <section className="ask">
               <p>{t(draft ? "app_outdated" : "app_not_written")}</p>

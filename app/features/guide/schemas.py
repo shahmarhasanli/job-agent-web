@@ -10,7 +10,7 @@ from app.features.profile.models import ProfileFact
 Short = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 Region = Literal[REGIONS]
 Workplace = Literal["remote", "hybrid", "onsite"]
-EnglishStatus = Literal["working", "missing", "ready"]  # see english.status
+EnglishStatus = Literal["working", "later", "missing", "ready"]  # see english.status
 Step = Literal["cv", "reading", "check", "search", "questions", "done"]
 AnswerKey = Literal["work_permit", "salary"]
 QUESTIONS: tuple[AnswerKey, ...] = ("work_permit", "salary")

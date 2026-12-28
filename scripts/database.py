@@ -29,7 +29,7 @@ SETUP = (
     # The app signs in as this role. It owns nothing, so row-level security always applies to it.
     "CREATE ROLE jobweb_app LOGIN PASSWORD 'jobweb_app' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS",
     "CREATE DATABASE jobweb",
-    "CREATE DATABASE jobweb_test",
+    *(f"CREATE DATABASE jobweb_test{n}" for n in ("", *range(2, 9))),  # see tests/conftest.py
 )
 
 

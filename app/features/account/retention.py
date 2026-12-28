@@ -5,7 +5,7 @@ from datetime import timedelta
 
 from sqlalchemy import delete, select, update
 
-from app.core import db, files, mail
+from app.core import db, files, llm, mail
 from app.core.config import get_settings
 from app.core.ratelimit import RateLimit
 from app.features.auth.models import LoginCode, SignIn, User
@@ -53,6 +53,7 @@ def tidy() -> bool:
         for model in (LoginCode, SignIn, RateLimit):
             s.execute(delete(model).where(model.expires_at < now))
         gone = s.execute(delete(User).where(User.seen_at < now - UNUSED, User.warned_at < now - NOTICE)).rowcount
+        llm.forget_inputs(s, llm.LlmUsage.at < now - llm.KEEP)
     files.delete_due()  # their CVs
     if gone:
         log.info("Deleted %s unused accounts", gone)

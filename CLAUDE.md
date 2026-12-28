@@ -18,7 +18,7 @@ uv run python -m evals.english --tokens 100000   # the same for the English vers
 uv run python -m scripts.workflows write    # after changing AI instructions. Then: check, pin (see README)
 uv run python -m scripts.backup make backups    # then: check <file>, which restores it into a temporary database
 uv run ruff check . ; uv run ruff format .
-uv run pytest                               # needs the local database
+uv run pytest                               # needs the local database; JOBWEB_TEST_DATABASE=2 to 8 for runs side by side
 npm --prefix web run build ; npm --prefix web test
 uv run alembic revision --autogenerate -m "what changed"   # after a models change; review it
 ```
@@ -29,6 +29,7 @@ In development, sign-in codes appear in the API's log instead of an email.
 
 - `app/core/`: `ownership.py` (keeps people's data apart), `db.py`, `ratelimit.py`, `mail.py`, `config.py`,
   `llm.py` (the only place that asks the AI: it runs ShahAgent workflows and holds the token limits),
+  `gate.py` (lets only `JOBWEB_AI_PARALLEL` runs through at once, urgent ones first),
   `workflows.py` (what a workflow is), `queue.py` (slow work for the worker; a feature
   registers a handler for its kind), `files.py` (uploaded files in Cloudflare R2; the folder `.files` in development).
   `alerts.py` (errors by email, without personal data), `pages.py` (serves `web/dist`), `worker_life.py`.
@@ -82,6 +83,9 @@ In development, sign-in codes appear in the API's log instead of an email.
   no model: the ShahAgent workspace decides. After a change: `scripts.workflows write`, save it in the workspace, then
   `pin`.
 - Every screen that uses AI must also work without it. Call `llm.ask` with no database session open.
+- Slow AI work is a queue task, except typed wishes and pasted text. A task can start over at any point (a restart, an
+  outage), so it returns `llm`'s problem unchanged, and asks `queue.wanted(s)` before it replaces something the person
+  can change. The same question in the same task gets the run it had, and is paid for once.
 - An uploaded CV is stored only through `cv_file.py`, one for each person, under a random name. Pasted text is never
   stored. Downloads go through the API after an ownership check, never through a public or signed link.
 - A stored file is deleted by deleting its row: a trigger puts it into `file_deletions`, and `files.delete_due` tries

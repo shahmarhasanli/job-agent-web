@@ -217,8 +217,8 @@ def test_a_changed_profile_marks_old_scores_and_new_jobs_go_first(ana, add, ai):
 @pytest.mark.parametrize(
     ("error", "problem", "asked"),
     [
-        (fakes.OFF, "unavailable", 0),
-        (fakes.NEVER, "unavailable", 1),
+        (fakes.OFF, "later", 0),
+        (fakes.NEVER, "later", 1),
         ({"wrong": 1}, "failed", 10),
     ],
     ids=["off", "slow", "wrong"],
@@ -229,6 +229,8 @@ def test_trouble_is_explained(ana, add, ai, error, problem, asked):
     now = find(ana)
     assert (now["jobs"], now["problem"], len(ai.asked)) == ([], problem, asked)
     ai.answers = [fakes.VERDICT]
+    fakes.time_passes()
+    ai.runs.clear()
     assert find(ana)["problem"] == ""
 
 

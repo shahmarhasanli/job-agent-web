@@ -32,9 +32,10 @@ export type Search = {
 export type AnswerKey = "work_permit" | "salary";
 export type GuideState = {
   step: Step;
+  /** "later": the AI doesn't work now, and the site finishes this by itself. The same for matches and applications. */
   problem: string;
-  /** Missing: it couldn't be made, and the CV isn't in English. */
-  english: "working" | "missing" | "ready";
+  /** The CV isn't in English, and later: it will still be made; missing: it couldn't be made. */
+  english: "working" | "later" | "missing" | "ready";
   facts: Fact[];
   unclear: Unclear[];
   search: Search;
@@ -112,7 +113,7 @@ export type ApplicationState = {
   sections: { title: string; organization: string; dates: string; lines: { id: string; original: string }[] }[];
   unsupported: Record<string, string[]>;
   letter_to_copy: string;
-  english: "working" | "missing" | "ready";
+  english: "working" | "later" | "missing" | "ready";
   /** To confirm before a download, or without an English version. */
   english_lines: Fact[];
   questions: FormQuestion[];

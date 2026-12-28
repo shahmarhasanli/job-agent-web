@@ -29,6 +29,7 @@ class Workflow[T: BaseModel]:
     max_tokens: int  # the longest answer, the AI's own thinking included
     seconds: int = 300  # how long the site waits in all, a second try included
     optional: tuple[str, ...] = ()
+    urgent: bool = True  # goes before the others when many wait for the AI
 
     @property
     def full_instructions(self) -> str:

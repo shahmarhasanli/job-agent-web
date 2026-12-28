@@ -1,3 +1,5 @@
+import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 
@@ -8,6 +10,7 @@ from sqlalchemy import select, text, update
 
 from app.core import db, llm, mail, workflows
 from app.core.config import get_settings
+from app.core.gate import Gate
 from app.core.llm import LlmError, LlmUsage, Problem
 from app.core.workflows import Workflow
 from app.features.auth.models import User
@@ -75,9 +78,9 @@ def test_many_runs_at_once_cannot_pass_a_limit(ana, ai, monkeypatch, limit):
     monkeypatch.setattr(get_settings(), limit, 20_000)
     ai.tokens = 4500
 
-    def one(_):
+    def one(number):
         try:
-            return ask(ana) is not None
+            return ask(ana, question=f"question {number}") is not None
         except LlmError:
             return False
 
@@ -182,16 +185,142 @@ def test_without_an_answer_only_what_may_be_billed_counts(ana, ai, trouble, toke
     assert row.tokens == pytest.approx(tokens, abs=100) and len(ai.requests) == llm.LOST
 
 
-def test_a_run_that_takes_too_long_is_stopped(ana, ai):
-    ai.answers = [fakes.NEVER]
-    assert problem(ana) == Problem.UNAVAILABLE
-    assert ai.requests[-1].url.path.endswith("/cancel") and ai.clock.now < ASK.seconds + 60
+def test_a_run_that_takes_too_long_is_continued_by_the_next_request(ana, ai):
+    ai.seconds = ASK.seconds + 100
+    assert problem(ana) == Problem.UNAVAILABLE and ai.clock.now < ASK.seconds + 60
     assert rows()[0].tokens > 4000  # it had begun, so it is billed
+    assert ask(ana).word == "yes"  # at once: one slow run is no outage
+    assert len(ai.asked) == 1 and [(r.finished, r.tokens, r.input_key) for r in rows()] == [(True, 3000, None)]
 
 
-def test_a_run_that_never_began_is_free(ana, ai):
-    ai.queued = True
-    assert problem(ana) == Problem.UNAVAILABLE and rows()[0].tokens == 0
+def test_asking_again_after_an_answer_is_a_new_run(ana, ai):
+    ask(ana)
+    ask(ana)
+    assert len(ai.asked) == len(rows()) == 2
+
+
+@pytest.mark.parametrize("change", ["person", "question", "revision"])
+def test_only_the_same_question_is_continued(ana, ai, browser, monkeypatch, change):
+    ai.seconds = ASK.seconds + 100
+    problem(ana)
+    browser("bob@example.com")
+    with db.session() as s:
+        bob = s.scalars(select(User.id).where(User.email == "bob@example.com")).one()
+    if change == "revision":
+        monkeypatch.setattr(workflows, "revisions", lambda: {"test": 2})
+    ai.seconds = 0
+    ask(bob if change == "person" else ana, question="other" if change == "question" else "question")
+    assert len(ai.asked) == 2
+
+
+# ---------- an outage ----------
+
+OUTAGE = {
+    "lost": lambda ai: setattr(ai, "trouble", [503] * 3),
+    "key": lambda ai: setattr(ai, "trouble", [401]),
+    "provider": lambda ai: setattr(ai, "answers", [fakes.failed(OUTAGES[0])]),
+    "tokens": lambda ai: setattr(ai, "answers", [fakes.failed("The API key has used its monthly AI tokens.")]),
+}
+
+
+@pytest.mark.parametrize("begin", OUTAGE.values(), ids=OUTAGE)
+def test_during_an_outage_one_request_a_minute_finds_out(ana, ai, begin):
+    begin(ai)
+    assert problem(ana) == Problem.UNAVAILABLE
+    tried = len(ai.requests)
+    assert problem(ana, question="another") == Problem.UNAVAILABLE and len(ai.requests) == tried
+    fakes.time_passes()
+    begin(ai)
+    assert problem(ana, question="another") == Problem.UNAVAILABLE and len(ai.requests) > tried
+    ai.trouble, ai.answers, tried = [], [{"word": "yes"}], len(ai.requests)
+    assert problem(ana, question="third") == Problem.UNAVAILABLE and len(ai.requests) == tried
+    fakes.time_passes()
+    assert ask(ana, question="third").word == "yes"
+    assert ask(ana, question="fourth").word == "yes"  # it is over for everyone
+
+
+def test_only_one_of_many_finds_out(ana, ai):
+    OUTAGE["key"](ai)
+    problem(ana)
+    fakes.time_passes()
+    with ThreadPoolExecutor(8) as pool:
+        inside = threading.Event()
+
+        def answer(*_):
+            inside.wait(5)
+            return {"word": "yes"}
+
+        ai.answers = [answer]
+        first = pool.submit(ask, ana)
+        while not ai.asked:
+            time.sleep(0.01)
+        assert problem(ana, question="another") == Problem.UNAVAILABLE
+        inside.set()
+        assert first.result().word == "yes"
+
+
+@pytest.mark.parametrize("trouble", [404, 409, 400])
+def test_trouble_with_one_workflow_is_no_outage(ana, ai, trouble):
+    ai.trouble = [trouble]
+    problem(ana)
+    assert ask(ana).word == "yes"
+
+
+# ---------- taking turns ----------
+
+
+def test_the_urgent_ones_go_first():
+    gate, order, line = Gate(), [], []
+    inside, leave = threading.Event(), threading.Event()
+
+    def first():
+        with gate.turn(1, urgent=False):
+            inside.set()
+            leave.wait(5)
+
+    def one(name, urgent):
+        with gate.turn(1, urgent):
+            order.append(name)
+
+    with ThreadPoolExecutor(8) as pool:
+        line.append(pool.submit(first))
+        inside.wait(5)
+        for count, (name, urgent) in enumerate(
+            [("score 1", False), ("score 2", False), ("letter", True), ("cv", True)], 1
+        ):
+            line.append(pool.submit(one, name, urgent))
+            while len(gate._line) < count:
+                time.sleep(0.005)
+        leave.set()
+        for done in line:
+            done.result()
+    assert order == ["letter", "cv", "score 1", "score 2"]
+
+
+def test_no_more_than_allowed_at_once(ana, ai):
+    now, most, lock = 0, 0, threading.Lock()
+
+    def answer(*_):
+        nonlocal now, most
+        with lock:
+            now += 1
+            most = max(most, now)
+        time.sleep(0.02)
+        with lock:
+            now -= 1
+        return {"word": "yes"}
+
+    ai.answers = [answer]
+    with ThreadPoolExecutor(8) as pool:
+        list(pool.map(lambda n: ask(ana, question=str(n)), range(8)))
+    assert most == get_settings().ai_parallel == 2
+
+
+def test_an_error_gives_the_place_back():
+    gate = Gate()
+    for _ in range(3):
+        with pytest.raises(KeyError), gate.turn(1, urgent=True):
+            raise KeyError
 
 
 @pytest.mark.parametrize(

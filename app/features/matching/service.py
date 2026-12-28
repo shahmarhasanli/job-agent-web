@@ -2,6 +2,7 @@
 
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from datetime import timedelta
 
 from sqlalchemy import func, or_, select
@@ -89,7 +90,9 @@ def _score(user_id: uuid.UUID, job_id: int | None) -> str:
     # The first runs alone: when AI doesn't work, the others aren't tried.
     problems = [one(ids) for ids in todo[:1]]
     with ThreadPoolExecutor(PARALLEL) as pool:
-        problems += pool.map(one, todo[1:])
+        # With the task's context, so a restarted task finds the runs of its threads too.
+        running = [pool.submit(copy_context().run, one, ids) for ids in todo[1:]]
+        problems += [r.result() for r in running]
     return stopped or (Problem.FAILED if problems and all(problems) else "")
 
 
@@ -98,7 +101,7 @@ def _report(user_id: uuid.UUID, _job_id: int | None, problem: str) -> None:
         get_guide(s, user_id).match_problem = problem
 
 
-queue.handlers["score"] = queue.Handler(_score, _report)
+queue.handlers["score"] = queue.Handler(_score, _report, urgent=False)
 
 
 def put(s: Session, user_id: uuid.UUID, job_id: int, **values) -> None:
@@ -130,7 +133,8 @@ def split(location: str) -> list[str]:
 def matches(user_id: uuid.UUID) -> Matches:
     with db.session() as s:
         left = left_today(s, user_id)
-    waiting = [job_id for kind, job_id in queue.waiting(user_id) if kind == "score"]
+    tasks = {job_id: how for (kind, job_id), how in queue.waiting(user_id).items() if kind == "score"}
+    waiting = [job_id for job_id, how in tasks.items() if how == "working"]
     with db.owned_session(user_id) as s:
         guide = get_guide(s, user_id)
         applications = stages(s)
@@ -160,7 +164,7 @@ def matches(user_id: uuid.UUID) -> Matches:
             working=None in waiting,
             waiting=[w for w in waiting if w],
             left_today=left,
-            problem=guide.match_problem,
+            problem="later" if "later" in tasks.values() else guide.match_problem,
             has_profile=person is not None,
             first_time=not ever,
         )

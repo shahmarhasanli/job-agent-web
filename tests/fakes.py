@@ -3,13 +3,15 @@
 import json
 import uuid
 import zipfile
+from datetime import datetime, timedelta
 from io import BytesIO
 
 import httpx
 from docx import Document
 from fpdf import FPDF
+from sqlalchemy import update
 
-from app.core import files
+from app.core import db, files, llm, queue
 
 CV = """Lina Berg
 AI Engineer
@@ -203,11 +205,6 @@ class Ai:
             raise trouble
         if self.answers == [OFF]:
             return self._refuse(OFF)
-        if request.url.path.endswith("/cancel"):
-            run = next(r for r in self.runs.values() if r["id"] in request.url.path)
-            if run["status"] == "queued":
-                run |= {"status": "ended", "result": {"status": "cancelled", "usage": {"totalTokens": 0}}}
-            return httpx.Response(200, json=self._shown(run))
         run = self._start(request)
         left, wait = run["ends"] - self.clock.monotonic(), json.loads(request.content)["wait"]
         if run["status"] == "running" and left <= wait:
@@ -245,6 +242,16 @@ class Ai:
 
     def _shown(self, run: dict) -> dict:
         return {"id": run["id"], "status": run["status"]} | (run["result"] if run["status"] == "ended" else {})
+
+
+def time_passes(**span) -> None:
+    """For work that waits for the AI: as if so much time went by. A minute when nothing is said."""
+    ago = timedelta(**span or {"minutes": 1.1})
+    with db.session() as s:
+        s.execute(update(queue.Task).values(due_at=queue.Task.due_at - ago, created_at=queue.Task.created_at - ago))
+        s.execute(update(queue.Task).values(alive_at=queue.Task.alive_at - ago))
+        if outage := s.get(llm.SiteSetting, llm.OUTAGE_KEY):
+            outage.value = (datetime.fromisoformat(outage.value) - ago).isoformat()
 
 
 class Bucket:

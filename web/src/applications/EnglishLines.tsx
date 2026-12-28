@@ -68,7 +68,7 @@ export function EnglishLines({ state, busy, act }: PartProps) {
       {missing.length > 0 && (
         <section className="ask">
           <h2>{t("app_english_missing")}</h2>
-          <p>{t("app_english_missing_text")}</p>
+          <p>{t(state.english === "later" ? "app_english_later_text" : "app_english_missing_text")}</p>
           <div>{missing.map(line)}</div>
           <Button kind="quiet" disabled={busy || editing !== null} onClick={() => act(api.translateAgain)}>
             {t("error_retry")}

@@ -5,19 +5,27 @@ import json
 import smtplib
 import zipfile
 from datetime import timedelta
+from functools import cache
 
 import pytest
 from botocore.exceptions import ClientError, EndpointConnectionError
 from sqlalchemy import select, text, update
 
-from app.core import db, files, mail
+from app.core import db, files, mail, queue
 from app.core.config import Settings, get_settings
 from app.features.account import retention
 from app.features.auth.models import User
-from app.features.guide import cv_file
+from app.features.guide import cv_file, extract
 from tests import fakes
 
 real_storage = files.storage  # every test gets a fake one
+PDF, DOCX = fakes.pdf(), fakes.docx()
+read_once = cache(extract.read_file)  # it starts a process each time; tests/test_guide.py is about that
+
+
+@pytest.fixture(autouse=True)
+def quick_reading(monkeypatch):
+    monkeypatch.setattr(extract, "read_file", read_once)
 
 
 @pytest.fixture
@@ -31,7 +39,10 @@ def bob(browser, ana):
 
 
 def upload(client, data: bytes):
-    return client.post("/api/guide/cv", files={"file": ("Lina Berg.pdf", data)})
+    answer = client.post("/api/guide/cv", files={"file": ("Lina Berg.pdf", data)})
+    while queue.run_next():  # the worker reads it
+        pass
+    return answer
 
 
 def stored(client) -> dict | None:
@@ -56,7 +67,7 @@ def time_passes() -> None:
 # ---------- keeping and reading it ----------
 
 
-@pytest.mark.parametrize(("data", "kind"), [(fakes.pdf(), "pdf"), (fakes.docx(), "docx")], ids=["pdf", "docx"])
+@pytest.mark.parametrize(("data", "kind"), [(PDF, "pdf"), (DOCX, "docx")], ids=["pdf", "docx"])
 def test_an_uploaded_cv_can_be_downloaded(ana, data, kind):
     answer = upload(ana, data)
     assert (answer.status_code, answer.json()) == (202, {"kept": True})
@@ -68,7 +79,7 @@ def test_an_uploaded_cv_can_be_downloaded(ana, data, kind):
 
 
 def test_the_stored_name_says_nothing_about_the_person(ana, bucket, owner_engine):
-    upload(ana, fakes.pdf())
+    upload(ana, PDF)
     (name,) = bucket.files
     assert len(name) == 32 and set(name) <= set("0123456789abcdef") and name != ana_id().hex
     with owner_engine.connect() as c:
@@ -76,7 +87,7 @@ def test_the_stored_name_says_nothing_about_the_person(ana, bucket, owner_engine
 
 
 def test_nobody_else_reaches_the_file(ana, bob, bucket):
-    upload(ana, fakes.pdf())
+    upload(ana, PDF)
     assert stored(bob) is None
     assert bob.get("/api/guide/cv").status_code == bob.post("/api/guide/cv/read").status_code == 404
     assert bob.delete("/api/guide/cv").status_code == 204
@@ -86,7 +97,7 @@ def test_nobody_else_reaches_the_file(ana, bob, bucket):
 
 
 def test_a_new_cv_replaces_only_the_persons_own(ana, bob, bucket):
-    old, new = fakes.pdf(), fakes.docx()
+    old, new = PDF, DOCX
     upload(bob, old)
     upload(ana, old)
     upload(ana, new)
@@ -95,17 +106,18 @@ def test_a_new_cv_replaces_only_the_persons_own(ana, bob, bucket):
 
 
 def test_the_file_can_be_read_again(ana, ai):
-    upload(ana, fakes.pdf())
+    upload(ana, PDF)
     ana.post("/api/guide/confirm")
     ai.asked.clear()
     assert ana.post("/api/guide/cv/read").status_code == 202
+    assert queue.run_next()
     assert "Lina Berg" in ai.asked[0]["cv"]
     assert ana.get("/api/guide").json()["step"] == "check"
 
 
 @pytest.mark.parametrize("data", [b"MZ not a cv", b"%PDF-1.7 broken", b"PK\x03\x04 broken"])
 def test_files_of_a_wrong_type_are_not_stored(ana, bucket, data):
-    upload(ana, fakes.pdf())
+    upload(ana, PDF)
     before = dict(bucket.files)
     assert upload(ana, data).status_code == 400
     assert bucket.files == before and stored(ana)["kind"] == "pdf"
@@ -117,7 +129,7 @@ def test_pasted_text_is_not_stored(ana, bucket):
 
 
 def test_my_data_has_the_file(ana):
-    data = fakes.docx()
+    data = DOCX
     upload(ana, data)
     z = zipfile.ZipFile(io.BytesIO(ana.get("/api/account/data").content))
     assert sorted(z.namelist()) == ["cv.docx", "my-data.json"] and z.read("cv.docx") == data
@@ -146,7 +158,7 @@ every_way = pytest.mark.parametrize("way", [delete_file, delete_account, stay_aw
 
 @every_way
 def test_every_way_of_deleting_deletes_the_file(ana, bucket, way):
-    upload(ana, fakes.pdf())
+    upload(ana, PDF)
     way(ana)
     assert bucket.files == {} and waiting() == []
 
@@ -154,7 +166,7 @@ def test_every_way_of_deleting_deletes_the_file(ana, bucket, way):
 @every_way
 def test_a_file_that_cannot_be_deleted_now_is_deleted_later(ana, bucket, way, owner_engine, outbox, monkeypatch):
     monkeypatch.setattr(get_settings(), "admin_email", "owner@example.com")
-    upload(ana, fakes.pdf())
+    upload(ana, PDF)
     me, name = str(ana_id()), next(iter(bucket.files))
     bucket.down = True
     outbox.clear()
@@ -177,14 +189,14 @@ def test_a_file_that_cannot_be_deleted_now_is_deleted_later(ana, bucket, way, ow
 
 
 def test_deleting_the_file_keeps_the_profile(ana):
-    upload(ana, fakes.pdf())
+    upload(ana, PDF)
     delete_file(ana)
     assert stored(ana) is None and ana.get("/api/guide").json()["facts"]
     assert ana.get("/api/guide/cv").status_code == 404
 
 
 def test_after_an_account_is_deleted_nothing_of_it_is_left(ana, bucket, owner_engine):
-    upload(ana, fakes.pdf())
+    upload(ana, PDF)
     me, name = str(ana_id()), next(iter(bucket.files))
     delete_account(ana)
     assert bucket.files == {}
@@ -212,7 +224,7 @@ def test_an_upload_that_never_finished_is_cleaned_up(bucket):
 
 def test_a_cv_is_read_even_when_it_cannot_be_kept(ana, bucket, caplog):
     bucket.down = True
-    answer = upload(ana, fakes.pdf())
+    answer = upload(ana, PDF)
     assert (answer.status_code, answer.json()) == (202, {"kept": False})
     guide = ana.get("/api/guide").json()
     assert guide["step"] == "check" and guide["cv_file"] is None
@@ -220,15 +232,15 @@ def test_a_cv_is_read_even_when_it_cannot_be_kept(ana, bucket, caplog):
 
 
 def test_a_failed_upload_leaves_the_earlier_file(ana, bucket):
-    upload(ana, fakes.pdf())
+    upload(ana, PDF)
     bucket.down = True
-    upload(ana, fakes.docx())
+    upload(ana, DOCX)
     bucket.down = False
     assert stored(ana)["kind"] == "pdf" and ana.get("/api/guide/cv").status_code == 200
 
 
 def test_people_are_told_when_the_storage_is_down(ana, bucket):
-    upload(ana, fakes.pdf())
+    upload(ana, PDF)
     bucket.down = True
     for method, path in [("GET", "/api/guide/cv"), ("POST", "/api/guide/cv/read"), ("GET", "/api/account/data")]:
         answer = ana.request(method, path)
@@ -243,7 +255,7 @@ def test_production_without_settings_keeps_no_files(ana, monkeypatch):
         assert real_storage() is None
     real_storage.cache_clear()
     monkeypatch.setattr(files, "storage", lambda: None)
-    assert upload(ana, fakes.pdf()).json() == {"kept": False}
+    assert upload(ana, PDF).json() == {"kept": False}
     assert ana.get("/api/guide").json()["step"] == "check" and waiting() == []
 
 

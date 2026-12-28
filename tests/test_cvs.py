@@ -46,7 +46,7 @@ def test_right_answers_pass_the_check(case, ai, monkeypatch):
     cv = read(case)
     ai.answers = [perfect(case)]
     # No account is needed: only the limits look at it.
-    monkeypatch.setattr(llm, "_reserve", lambda *_: uuid.uuid4())
+    monkeypatch.setattr(llm, "_reserve", lambda *_: llm.Usage(uuid.uuid4()))
     if not case.is_cv:
         with pytest.raises(cv_reader.NotACv):
             cv_reader.read(uuid.uuid4(), cv, "en")

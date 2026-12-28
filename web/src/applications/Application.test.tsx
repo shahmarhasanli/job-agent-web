@@ -106,6 +106,22 @@ test("the page waits while it is written, then shows it", async () => {
   }
 });
 
+test.each(["later", "rest_later"] as const)("what waits for the AI (%s) comes by itself", async (problem) => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    state = { ...state, by_ai: problem === "rest_later", problem };
+    open();
+    const text = en[`app_problem_${problem}`];
+    expect((await screen.findByText(text)).getAttribute("role")).toBe("status");
+    screen.getByRole("heading", { name: en.app_cv }); // usable until then
+    state = { ...state, by_ai: true, problem: "" };
+    await vi.advanceTimersByTimeAsync(20_100);
+    await waitFor(() => expect(screen.queryByText(text)).toBeNull());
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test("quick edits in two fields are both kept", async () => {
   let release = () => {};
   const slow = new Promise<void>((done) => (release = done));

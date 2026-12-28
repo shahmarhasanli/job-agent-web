@@ -35,7 +35,7 @@ DAY = timedelta(days=1)
 
 def _not_working(user: User, job_id: int) -> None:
     """The worker would overwrite a change made meanwhile."""
-    if ("prepare", job_id) in queue.waiting(user.id):
+    if queue.waiting(user.id).get(("prepare", job_id)) == "working":
         raise AppError(409, "working")
 
 
@@ -59,8 +59,9 @@ def prepare(job_id: int, user: User = Depends(current_user)) -> None:
 @router.put("/{job_id}/draft", status_code=204)
 def save_draft(job_id: int, body: Draft, user: User = Depends(current_user)) -> None:
     _not_working(user, job_id)
+    stopped = queue.cancel(user.id, "prepare", job_id)  # a later text by the AI must not replace theirs
     with db.owned_session(user.id) as s:
-        service.save_draft(s, job_id, body)
+        service.save_draft(s, job_id, body, stopped=stopped)
 
 
 @router.post("/{job_id}/approve", status_code=204)

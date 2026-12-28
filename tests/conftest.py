@@ -1,7 +1,8 @@
 import os
 import re
 
-HOST = "127.0.0.1:5434/jobweb_test"
+# Several test runs at the same time each need a database of their own: JOBWEB_TEST_DATABASE=2 to 8.
+HOST = f"127.0.0.1:5434/jobweb_test{os.environ.get('JOBWEB_TEST_DATABASE', '')}"
 os.environ["JOBWEB_ENVIRONMENT"] = "development"
 os.environ["JOBWEB_DATABASE_URL"] = f"postgresql+psycopg://jobweb_app:jobweb_app@{HOST}"
 os.environ["JOBWEB_OWNER_DATABASE_URL"] = f"postgresql+psycopg://jobweb_owner:jobweb_owner@{HOST}"
@@ -34,7 +35,7 @@ from tests.fakes import Ai, Boards, Bucket, Clock  # noqa: E402
 def owner_engine():
     """The database owner, who sees every row. Only tests use it."""
     engine = create_engine(get_settings().owner_database_url.get_secret_value())
-    assert engine.url.database == "jobweb_test"
+    assert re.fullmatch(r"jobweb_test\d?", engine.url.database)
     with engine.begin() as connection:
         connection.execute(text("DROP SCHEMA public CASCADE"))
         connection.execute(text("CREATE SCHEMA public"))

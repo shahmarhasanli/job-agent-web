@@ -50,7 +50,7 @@ export function CheckStep({ state, next, refresh, go }: StepProps) {
     <Editor
       key={fact.id}
       fact={fact}
-      english={!!fact.english || (fact.kind !== "contact" && (translated.length > 0 || state.english === "missing"))}
+      english={!!fact.english || (fact.kind !== "contact" && (translated.length > 0 || ["missing", "later"].includes(state.english)))}
       close={() => setEditing(null)}
       saved={async () => {
         if (settles) await api.settleUnclear(settles);
@@ -137,10 +137,10 @@ export function CheckStep({ state, next, refresh, go }: StepProps) {
           {t("check_english_working")}
         </div>
       )}
-      {state.english === "missing" && (
+      {(state.english === "missing" || state.english === "later") && (
         <section className="ask">
           <h2>{t("check_english_missing")}</h2>
-          <p>{t("check_english_missing_text")}</p>
+          <p>{t(`check_english_${state.english}_text`)}</p>
           <div className="row">
             <Button
               kind="quiet"

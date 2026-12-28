@@ -6,7 +6,7 @@ import pytest
 from pydantic import ValidationError
 from sqlalchemy import update
 
-from app.core import db
+from app.core import db, queue
 from app.core.config import get_settings
 from app.features.guide import cv_reader, extract
 from app.features.guide.extract import CvText, Unreadable
@@ -26,7 +26,9 @@ def state(client) -> dict:
 
 
 def upload(client, data: bytes, name: str = "cv.pdf"):
-    return client.post("/api/guide/cv", files={"file": (name, data)})
+    answer = client.post("/api/guide/cv", files={"file": (name, data)})
+    queue.run_next()  # the worker reads it
+    return answer
 
 
 def problem(response) -> str:

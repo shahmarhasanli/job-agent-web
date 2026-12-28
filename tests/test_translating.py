@@ -12,7 +12,7 @@ from tests.test_applying import application, by_id, filled
 
 @pytest.fixture(autouse=True)
 def no_account(monkeypatch):
-    monkeypatch.setattr(llm, "_reserve", lambda *_: uuid.uuid4())  # only the limits look at the account
+    monkeypatch.setattr(llm, "_reserve", lambda *_: llm.Usage(uuid.uuid4()))  # only the limits look at the account
 
 
 def answers(case, **changes) -> dict[str, dict]:

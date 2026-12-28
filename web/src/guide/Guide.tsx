@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import { api, errorText, type GuideState, type Step } from "../api";
 import { useI18n, type Text } from "../i18n";
 import { Matches } from "../matches/Matches";
-import { Button, Notice } from "../parts";
+import { Button, Notice, POLL } from "../parts";
 import { CheckStep } from "./CheckStep";
 import { CvStep } from "./CvStep";
 import { Done } from "./Done";
@@ -11,7 +11,6 @@ import { Reading } from "./Reading";
 import { SearchStep } from "./SearchStep";
 
 const NUMBER: Partial<Record<Step, number>> = { cv: 1, reading: 1, check: 2, search: 3, questions: 4 };
-const POLL = 2000;
 
 export type StepProps = {
   state: GuideState;
@@ -45,11 +44,13 @@ export function Guide({ done }: { done: "matches" | "profile" }) {
 
   const step = state?.step === "reading" ? "reading" : (chosen ?? state?.step);
   const english = state?.english;
+  const later = state?.problem === "later" || (step === "check" && english === "later");
   useEffect(() => {
-    if (step !== "reading" && !(step === "check" && english === "working")) return;
-    const timer = setInterval(load, POLL);
+    const soon = step === "reading" || (step === "check" && english === "working");
+    if (!soon && !later) return;
+    const timer = setInterval(load, soon ? POLL.soon : POLL.later);
     return () => clearInterval(timer);
-  }, [step, english, load]);
+  }, [step, english, later, load]);
 
   if (!state || !step) {
     return error ? (
@@ -72,6 +73,7 @@ export function Guide({ done }: { done: "matches" | "profile" }) {
         </div>
       )}
       {!kept && (step === "reading" || step === "check") && <Notice kind="error">{t("file_not_kept")}</Notice>}
+      {state.problem === "later" && step !== "cv" && <Notice kind="good">{t("new_cv_later")}</Notice>}
       {step === "cv" && <CvStep {...props} />}
       {step === "reading" && <Reading />}
       {step === "check" && <CheckStep {...props} />}

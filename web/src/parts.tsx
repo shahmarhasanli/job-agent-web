@@ -37,6 +37,9 @@ export function Button({
   );
 }
 
+/** How often a page looks for news: `soon` while work is going on, `later` while it waits for the AI. */
+export const POLL = { soon: 2000, later: 20_000 };
+
 export function Notice({ kind, children }: { kind: "error" | "good"; children: ReactNode }) {
   return (
     <p className={`notice ${kind}`} role={kind === "error" ? "alert" : "status"}>

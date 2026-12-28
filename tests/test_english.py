@@ -80,7 +80,7 @@ def test_an_english_cv_stays_as_it_is(browser, ai):
 def test_without_ai_the_person_types_it(person, ai, browser):
     ai.answers = [fakes.OFF]
     assert queue.run_next()
-    assert state(person)["english"] == "missing"
+    assert state(person)["english"] == "later"
     job = line(person, "Baş mühasib")
     url = f"/api/profile/facts/{job['id']}/english"
     typed = {"text": "Chief Accountant", "start": "March 2018", "end": "Present"}
@@ -90,6 +90,7 @@ def test_without_ai_the_person_types_it(person, ai, browser):
     assert job["english"]["end"] == "Present" and job["english_ok"]
 
     ai.answers = [fakes.az_answer()]
+    fakes.time_passes()
     assert person.post("/api/profile/english").status_code == 202
     assert queue.run_next() and state(person)["english"] == "ready"
     assert "Baş mühasib" not in [row["text"] for row in sent(ai)]  # theirs is kept
@@ -329,12 +330,14 @@ def test_nobody_confirms_the_lines_of_someone_else(person, browser):
 def test_without_any_english_version_the_cv_is_as_it_was(person, ai, add):
     (job,) = add({})
     person.post("/api/guide/confirm")
-    ai.answers = [fakes.OFF]
+    ai.answers, ai.english = [{"wrong": 1}], None
+    while queue.run_next():
+        pass
     found = prepare(person, job)
     assert found["english"] == "missing" and "Baş mühasib" in [f["text"] for f in found["english_lines"]]
     assert "Baş mühasib" in words_of(download(person, job).content)
 
-    ai.answers = [written]  # AI is back: the lines copied from the CV follow
+    ai.answers, ai.english = [written], fakes.AZ_IN_ENGLISH  # AI is back: the lines copied from the CV follow
     person.post("/api/profile/english")
     assert queue.run_next()
     found = application(person, job)

@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 
-from app.core import db, files, llm
+from app.core import db, files, llm, queue
 from app.core.errors import AppError
 from app.core.ratelimit import enforce
 from app.features.auth.models import User
@@ -60,10 +60,22 @@ class Uploaded(BaseModel):
     kept: bool  # the CV is read in any case
 
 
-def _claim(user: User) -> None:
+def _replace_waiting(user: User) -> None:
+    """Another CV or the short form takes the place of one that waits for the AI."""
+    if service.busy(user.id):
+        raise AppError(409, "already_reading")
+    queue.cancel(user.id, service.READ)
+
+
+def _start(user: User) -> None:
     enforce("read-cv", str(user.id), 10, DAY)
+    _replace_waiting(user)
+
+
+def _read_now(user: User, cv: extract.CvText, tasks: BackgroundTasks) -> None:
     if not service.claim_reading(user.id):
         raise AppError(409, "already_reading")
+    tasks.add_task(service.read_text, user.id, cv, user.language)
 
 
 def _stored(user: User) -> tuple[str, bytes]:
@@ -84,9 +96,12 @@ def upload_cv(file: UploadFile, tasks: BackgroundTasks, user: User = Depends(cur
         cv = extract.read_file(data)
     except extract.Unreadable as e:
         raise AppError(400, e.code) from None
-    _claim(user)
-    tasks.add_task(service.read_cv, user.id, cv, user.language)
+    _start(user)
     kept = cv_file.save(user.id, data, cv.kind)
+    if kept:
+        service.start_stored(user.id)
+    else:
+        _read_now(user, cv, tasks)
     tasks.add_task(files.delete_due)  # the file this one replaced
     return Uploaded(kept=kept)
 
@@ -102,20 +117,17 @@ def download_cv(user: User = Depends(current_user)) -> Response:
 @router.delete("/cv", status_code=204)
 def delete_cv(tasks: BackgroundTasks, user: User = Depends(current_user)) -> None:
     """Only the file. What was read from it stays."""
+    queue.cancel(user.id, service.READ)
     cv_file.remove(user.id)
     tasks.add_task(files.delete_due)
 
 
 @router.post("/cv/read", status_code=202)
-def read_cv_again(tasks: BackgroundTasks, user: User = Depends(current_user)) -> None:
+def read_cv_again(user: User = Depends(current_user)) -> None:
     enforce("upload", str(user.id), 30, DAY)
-    _, data = _stored(user)
-    try:
-        cv = extract.read_file(data)
-    except extract.Unreadable as e:
-        raise AppError(400, e.code) from None
-    _claim(user)
-    tasks.add_task(service.read_cv, user.id, cv, user.language)
+    _stored(user)  # there is one, and it can be reached
+    _start(user)
+    service.start_stored(user.id)
 
 
 @router.post("/text", status_code=202)
@@ -125,13 +137,14 @@ def paste_cv(body: CvWords, tasks: BackgroundTasks, user: User = Depends(current
         cv = extract.read_text(body.text)
     except extract.Unreadable as e:
         raise AppError(400, e.code) from None
-    _claim(user)
-    tasks.add_task(service.read_cv, user.id, cv, user.language)
+    _start(user)
+    _read_now(user, cv, tasks)
 
 
 @router.post("/short", status_code=204)
 def short_profile(body: ShortProfile, user: User = Depends(current_user)) -> None:
     """The same start without AI."""
+    _replace_waiting(user)
     rows = [
         ProfileFact(kind=FactKind.CONTACT, label="name", text=body.name),
         ProfileFact(kind=FactKind.CONTACT, label="location", text=body.location),
@@ -146,8 +159,6 @@ def short_profile(body: ShortProfile, user: User = Depends(current_user)) -> Non
     skills = body.skills.replace("\n", ",").split(",")
     with db.owned_session(user.id) as s:
         guide = service.get_guide(s, user.id)
-        if service.reading(guide):
-            raise AppError(409, "already_reading")
         guide.problem, guide.reading_since, guide.unclear = "", None, []
         guide.suggestion = suggest(facts, [], skills).model_dump()
         service.replace_facts(s, facts)

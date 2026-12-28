@@ -42,6 +42,7 @@ def get(client, job: int) -> dict:
 def prepare(client, job: int) -> dict:
     assert client.post(f"/api/applications/{job}/prepare").status_code == 202
     assert queue.run_next()
+    queue.run_next()  # the form's questions, if there are any
     return get(client, job)
 
 
@@ -169,8 +170,8 @@ def test_ids_that_do_not_exist_are_dropped(ana, job, ai):
 @pytest.mark.parametrize(
     ("error", "problem"),
     [
-        (fakes.OFF, "unavailable"),
-        (fakes.NEVER, "unavailable"),
+        (fakes.OFF, "later"),
+        (fakes.NEVER, "later"),
         ({"wrong": 1}, "failed"),
     ],
     ids=["off", "slow", "wrong"],
@@ -223,7 +224,7 @@ def test_someone_without_a_job_yet_gets_a_cv(browser, job, ai):
 
 
 def test_a_new_cv_makes_the_texts_outdated(ana, job, ai):
-    ai.answers = [fakes.OFF]
+    ai.answers = [{"wrong": 1}]
     prepare(ana, job)
     ai.answers = [fakes.answer()]
     ana.post("/api/guide/text", json={"text": fakes.CV})
@@ -243,7 +244,7 @@ def test_deleting_while_it_is_written(ana, job, ai):
 def test_scoring_does_not_hold_up_an_application(ana, job):
     ana.post("/api/matches/find")
     ana.post(f"/api/applications/{job}/prepare")
-    assert [queue.claim().kind, queue.claim().kind] == ["score", "prepare"]
+    assert [queue.claim().kind, queue.claim().kind] == ["prepare", "score"]  # someone waits for it
 
 
 # ---------- editing and files ----------
@@ -437,7 +438,7 @@ def test_a_form_that_can_not_be_read_stops_nothing(ana, job, boards, ai):
 
 def test_pasted_questions_and_remembered_answers(ana, add, ai):
     first, second = add({}, {})
-    ai.answers = [fakes.OFF]
+    ai.answers = [{"wrong": 1}]  # their CV as it is
     prepare(ana, first)
     ana.post(f"/api/applications/{first}/questions", json={"text": "Favourite editor?\n\nFavourite editor?\nWhy us?"})
     editor, why = get(ana, first)["questions"]

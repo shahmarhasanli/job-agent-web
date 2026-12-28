@@ -5,7 +5,7 @@ from functools import cache
 from pathlib import Path
 from typing import Literal, Self
 
-from pydantic import SecretStr, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT = Path(__file__).resolve().parent.parent.parent
@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     shahagent_key: SecretStr = SecretStr("")
     ai_monthly_tokens: int = 10_000_000  # for the whole site; nothing can go over it
     ai_person_monthly_tokens: int = 500_000
+    ai_parallel: int = Field(default=2, ge=1)  # runs at once in one process: what ShahAgent does for a workspace
     admin_email: str = ""  # hears about trouble and AI cost, and sees the admin page
     # Shown on the privacy and terms pages.
     operator_name: str = ""

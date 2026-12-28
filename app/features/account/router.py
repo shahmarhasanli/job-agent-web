@@ -14,7 +14,7 @@ from app import models
 from app.core import db, files
 from app.core.crypto import keyed_hash
 from app.core.errors import AppError
-from app.core.llm import LlmUsage
+from app.core.llm import LlmUsage, forget_inputs
 from app.core.ownership import Owned
 from app.core.ratelimit import enforce
 from app.features.auth import service
@@ -94,6 +94,7 @@ def delete_account(response: Response, tasks: BackgroundTasks, user: User = Depe
     """Deletes the account and, through the foreign keys, everything that belongs to it. It can't be undone."""
     with db.session() as s:
         s.execute(delete(LoginCode).where(LoginCode.email_hash == keyed_hash("email", user.email)))
+        forget_inputs(s, LlmUsage.user_id == user.id)
         s.execute(delete(User).where(User.id == user.id))
     service.clear_cookie(response)
     tasks.add_task(files.delete_due)  # the CV file; if that fails, the worker tries again

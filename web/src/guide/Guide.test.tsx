@@ -176,6 +176,28 @@ test.each(["person_limit", "site_limit", "unavailable"])("without AI (%s) the sh
   expect(calls[0]![1]).toMatchObject({ title: "AI Engineer", end: "" });
 });
 
+test("a CV that waits for the AI: nobody has to wait, and the page follows by itself", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    state.problem = "later";
+    open();
+    expect((await screen.findByText(en.problem_later)).getAttribute("role")).toBe("status"); // not an error
+    screen.getByLabelText(en.short_job);
+    state = { ...state, problem: "", step: "reading" };
+    await vi.advanceTimersByTimeAsync(20_100);
+    await screen.findByRole("heading", { name: en.reading_title });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("a new CV that waits is mentioned beside the earlier profile", async () => {
+  state = { ...state, step: "search", problem: "later" };
+  open();
+  await screen.findByText(en.new_cv_later);
+  screen.getByRole("heading", { name: en.search_title });
+});
+
 test("someone without a CV can write about their work", async () => {
   after("POST /guide/text", { step: "reading" });
   const user = open();

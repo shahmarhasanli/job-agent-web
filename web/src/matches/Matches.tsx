@@ -3,11 +3,10 @@ import { Link, useNavigate } from "react-router";
 import { NextAction } from "../applications/Applications";
 import { api, errorText, type JobCard, type MatchesState, type Search } from "../api";
 import { TEXTS, useI18n, type Text } from "../i18n";
-import { Button, Notice, useAction } from "../parts";
+import { Button, Notice, POLL, useAction } from "../parts";
 import { Title } from "../guide/Guide";
 import { JobLine, ScoredCard } from "./cards";
 
-const POLL = 2000;
 const WEAK = 50;
 
 export function Matches({ search }: { search: Search }) {
@@ -20,6 +19,7 @@ export function Matches({ search }: { search: Search }) {
   const page = useRef(0);
   const { busy, error, run } = useAction();
   const waiting = !!state && (state.working || state.waiting.length > 0);
+  const later = state?.problem === "later";
 
   const loadMatches = useCallback(async () => {
     const found = await api.matches();
@@ -48,14 +48,14 @@ export function Matches({ search }: { search: Search }) {
   useEffect(() => void start(), [start]);
 
   useEffect(() => {
-    if (!waiting) return;
+    if (!waiting && !later) return;
     const timer = setInterval(() => {
       loadMatches()
         .then((now) => (now.working || now.waiting.length > 0 ? undefined : loadMore()))
         .catch((e) => setBroken(errorText(e)));
-    }, POLL);
+    }, waiting ? POLL.soon : POLL.later);
     return () => clearInterval(timer);
-  }, [waiting, loadMatches, loadMore]);
+  }, [waiting, later, loadMatches, loadMore]);
 
   if (!state || !more) {
     return broken ? (
@@ -115,7 +115,7 @@ export function Matches({ search }: { search: Search }) {
           {t(state.jobs.length > 0 ? "match_working_more" : "match_working")}
         </div>
       )}
-      {!waiting && problem in TEXTS.en && <Notice kind="error">{t(problem)}</Notice>}
+      {!waiting && problem in TEXTS.en && <Notice kind={later ? "good" : "error"}>{t(problem)}</Notice>}
       {error && <Notice kind="error">{t(error)}</Notice>}
       {broken && <Notice kind="error">{t(broken)}</Notice>}
       {!state.has_profile && (

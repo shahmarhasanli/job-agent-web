@@ -58,6 +58,7 @@ SCORE_JOB = Workflow(
     inputs={"candidate": "The candidate's facts and wishes", "job": "The job", "language": "Language"},
     answer=Verdict,
     max_tokens=4000,
+    urgent=False,
 )
 
 

@@ -17,7 +17,7 @@ FILLER = "I like clear work with people who explain what they need, and I say ea
 
 @pytest.fixture(autouse=True)
 def no_account(monkeypatch):
-    monkeypatch.setattr(llm, "_reserve", lambda *_: uuid.uuid4())  # only the limits look at the account
+    monkeypatch.setattr(llm, "_reserve", lambda *_: llm.Usage(uuid.uuid4()))  # only the limits look at the account
 
 
 def verdict(case, **changes) -> dict:
